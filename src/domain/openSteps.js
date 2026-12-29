@@ -36,3 +36,30 @@ export function openSteps(objects, events) {
         .filter(s => s.responsible != null && !isTaskClosed(s.task, s.status))
         .sort((a, b) => new Date(a.since) - new Date(b.since));
 }
+
+/**
+ * Хто відповідає за кожен крок ОДНОГО об'єкта: { крок: номер людини }.
+ * Беремо з подій: база пише людину лише туди, а project_stages.responsible_emp_custom_id
+ * із лютого 2026 не оновлюється. saved — ті старі значення, для кроків без подій.
+ */
+export function responsibleByStep(events, saved = {}) {
+    const out = {};
+    (events || []).forEach(e => { if (e.new_responsible != null && out[e.stage_key] == null) out[e.stage_key] = Number(e.new_responsible); });
+    Object.entries(saved).forEach(([k, v]) => { if (v != null && out[k] == null) out[k] = Number(v); });
+    return out;
+}
+
+/**
+ * Історія без повторів: база не зберігає, хто відповідав раніше, тож кожен
+ * запис виглядав як нове призначення. Дописуємо попередню людину з подій
+ * того самого кроку. events — новіші першими; порядок лишається.
+ */
+export function withPeople(events) {
+    const now = {};
+    return [...(events || [])].reverse().map(e => {
+        const old = now[e.stage_key] ?? null;
+        const next = e.new_responsible != null ? Number(e.new_responsible) : old;
+        now[e.stage_key] = next;
+        return { ...e, old_responsible: old, new_responsible: next };
+    }).reverse();
+}

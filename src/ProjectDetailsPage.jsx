@@ -46,6 +46,7 @@ import { moneyLinesOf } from "./montazh/report";
 
 import ProjectDocuments, { prefetchDocuments } from "./ProjectDocumentsPage";
 import ObjectStages from "./pages/stages/ObjectStages";
+import { responsibleByStep } from "./domain/openSteps";
 import CommercialOfferPanel from "./CommercialOfferPanel";
 import ObjectMaterials from "./pages/supply/ObjectMaterials";
 import { ObjectReady } from "./pages/planning/ObjectReady";
@@ -200,7 +201,7 @@ export default function ProjectDetailPage() {
   const loadWorkflow = useCallback(async () => {
     const [ev, st, act, rep] = await Promise.all([
       supabase.from('workflow_events')
-        .select('id, stage_key, old_status, new_status, comment, actor, created_at, photos')
+        .select('id, stage_key, old_status, new_status, new_responsible, comment, actor, created_at, photos')
         .eq('installation_custom_id', id).order('created_at', { ascending: false }),
       supabase.from('project_stages')
         .select('stage_key, status, responsible_emp_custom_id, updated_at').eq('installation_custom_id', id),
@@ -218,7 +219,9 @@ export default function ProjectDetailPage() {
       setChanges(log || []);
     }
     const map = {};
-    (st.data || []).forEach(s => { map[s.stage_key] = { status: s.status, responsibleId: s.responsible_emp_custom_id, updatedAt: s.updated_at }; });
+    const who = responsibleByStep(ev.data, Object.fromEntries((st.data || []).map(s => [s.stage_key, s.responsible_emp_custom_id])));
+    (st.data || []).forEach(s => { map[s.stage_key] = { status: s.status, responsibleId: who[s.stage_key] ?? null, updatedAt: s.updated_at }; });
+    Object.keys(who).forEach(k => { if (!map[k]) map[k] = { status: null, responsibleId: who[k], updatedAt: null }; });
     setStages(map);
     setActivity(act.error ? null : act.data);
   }, [id]);

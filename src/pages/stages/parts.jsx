@@ -575,7 +575,8 @@ export function HistoryTimeline({ logs, task, getEmployeeName }) {
                     <span className="font-semibold text-slate-800">{newResp != null ? getEmployeeName(newResp) : 'не призначено'}</span>
                   </div>
                 )}
-                {log.comment && <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line break-words">{log.comment === 'Changed active stage' ? 'Зробив цей етап поточним' : <Linkify>{log.comment}</Linkify>}</p>}
+                {log.comment && <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line break-words">{log.comment === 'Changed active stage' ? 'Зробив цей етап поточним' : <Linkify>{String(log.comment).replace(/^✅ ?/, '')}</Linkify>}</p>}
+                {!hasStatusChange && !respChanged && !log.comment && !attachments.length && <p className="text-[12.5px] text-slate-500">Збережено без змін</p>}
                 {attachments.length > 0 && (
                   <div className="flex gap-1.5 flex-wrap">
                     {attachments.map((att) => (att.fileId ? (
