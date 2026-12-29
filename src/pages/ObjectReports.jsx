@@ -15,11 +15,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     FaChevronDown, FaChevronUp, FaMoneyBillWave, FaExclamationTriangle, FaCheck, FaUsers, FaClipboardCheck, FaCamera,
-} from 'react-icons/fa';
+} from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Btn, Chip, Linkify, useToast, humanError } from '../ui';
+import { Dots, T, Btn, Chip, Linkify, useToast, humanError } from '../ui';
 import { getTask } from '../domain/stages';
 import { loadUsdRate } from '../utils/settings';
 import { DEFAULT_CURRENCY, canSeeMoney } from '../domain/objects';
@@ -110,7 +110,7 @@ export default function ObjectReports({ project }) {
                 )}
                 {moneyOpen > 0 && <Chip tone="accent" icon={FaMoneyBillWave}>гроші не внесено: {moneyOpen}</Chip>}
             </div>
-            <div className={`${T.card} divide-y divide-slate-100 overflow-hidden`}>
+            <div className={`${T.card} divide-y divide-slate-200/70 overflow-hidden`}>
                 {rows.map(r => {
                     const isOpen = open === r.id;
                     const author = people.byId.get(r.author_id);
@@ -124,9 +124,9 @@ export default function ObjectReports({ project }) {
                                 className="w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-slate-50">
                                 <div className="min-w-0 flex-1">
                                     <div className="text-[14px] font-bold text-slate-900 first-letter:uppercase">{dayTitle(r.work_date)}</div>
-                                    <div className="text-[12.5px] text-slate-500">{[author?.name, `надіслано о ${timeOf(r.submitted_at)}`].filter(Boolean).join(' · ')}</div>
+                                    <div className="text-[12.5px] text-slate-500"><Dots items={[author?.name, `надіслано о ${timeOf(r.submitted_at)}`]} /></div>
                                     <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                        {marked.map(([k, s]) => <Chip key={k} tone={s === 'completed' ? 'ok' : 'warn'}>{getTask(k)?.short || k}{s === 'completed' ? ' ✓' : ' · в роботі'}{qtyText(r, k)}</Chip>)}
+                                        {marked.map(([k, s]) => <Chip key={k} tone={s === 'completed' ? 'ok' : 'warn'} icon={s === 'completed' ? FaCheck : undefined}>{getTask(k)?.short || k}{s === 'completed' ? '' : ' · в роботі'}{qtyText(r, k)}</Chip>)}
                                         {photoN > 0 && <Chip icon={FaCamera}>{photoN}</Chip>}
                                         {r.day_status && r.day_status !== 'ok' && <Chip tone="danger" icon={FaExclamationTriangle}>{DAY_STATUS_LABEL[r.day_status]}</Chip>}
                                         {r.client_notes && <Chip tone="warn">зауваження клієнта</Chip>}
@@ -166,7 +166,7 @@ function ReportDetails({ r, project, people, stock, money, me, onChanged }) {
     const crew = (r.crew || []).map(id => people.byCustom.get(id)).filter(Boolean)
         .map(p => `${p.name}${Number(p.tier) === 1 ? ' (бригадир)' : ''}`);
     return (
-        <div className="px-4 pb-4 pt-1 space-y-3 bg-slate-50/60 border-t border-slate-100">
+        <div className="px-4 pb-4 pt-1 space-y-3 bg-slate-50/60 border-t border-slate-200/80">
             {crew.length > 0 && (
                 <div className="pt-2 text-[12.5px] text-slate-600 inline-flex items-start gap-1.5"><FaUsers size={11} className="mt-0.5 flex-shrink-0" /> {crew.join(', ')}</div>
             )}
@@ -181,11 +181,11 @@ function ReportDetails({ r, project, people, stock, money, me, onChanged }) {
             {r.client_notes && <Block title="Зауваження клієнта"><p className="text-[13.5px] text-slate-800 whitespace-pre-line break-words"><Linkify>{r.client_notes}</Linkify></p></Block>}
             {serialsOf(r).length > 0 && (
                 <Block title="Серійні номери">
-                    <ul className="text-[13px] text-slate-700 divide-y divide-slate-100 bg-white rounded-lg border border-slate-200">
+                    <ul className="text-[13px] text-slate-700 divide-y divide-slate-200/70 bg-white rounded-lg border border-slate-200">
                         {serialsOf(r).map((s, i) => (
                             <li key={i} className="px-3 py-1.5 flex justify-between gap-3">
                                 <span className="text-slate-500">{s.kind}</span>
-                                <b className="font-mono break-all text-right select-all">{s.value}</b>
+                                <b className="tabular-nums break-all text-right select-all">{s.value}</b>
                             </li>
                         ))}
                     </ul>
@@ -195,7 +195,7 @@ function ReportDetails({ r, project, people, stock, money, me, onChanged }) {
 
             {r.usage?.length > 0 && (
                 <Block title="Кабель використано">
-                    <ul className="text-[13px] text-slate-700 divide-y divide-slate-100 bg-white rounded-lg border border-slate-200">
+                    <ul className="text-[13px] text-slate-700 divide-y divide-slate-200/70 bg-white rounded-lg border border-slate-200">
                         {r.usage.map(u => (
                             <li key={u.id} className="px-3 py-1.5 flex justify-between gap-3">
                                 <span className="break-words min-w-0">{u.name}</span>
@@ -220,7 +220,7 @@ function ReportDetails({ r, project, people, stock, money, me, onChanged }) {
                     {(r.need_tomorrow || r.needs?.length > 0) && (
                         <Block title="Просили на наступний день">
                             {r.needs?.length > 0 && (
-                                <ul className="text-[13px] text-slate-700 divide-y divide-slate-100 bg-white rounded-lg border border-slate-200">
+                                <ul className="text-[13px] text-slate-700 divide-y divide-slate-200/70 bg-white rounded-lg border border-slate-200">
                                     {r.needs.map(n => {
                                         const s = n.nomenclature_id ? stock.get(n.nomenclature_id) : null;
                                         const have = Number(s?.available || 0);
@@ -249,7 +249,7 @@ function ReportDetails({ r, project, people, stock, money, me, onChanged }) {
                     <div className="space-y-2">
                         {r.addons.map(a => (
                             <div key={a.id} className="bg-white rounded-lg border border-slate-200 p-2.5">
-                                <div className="text-[12px] font-bold text-slate-600">{people.byId.get(a.author_id)?.name || '—'} · {timeOf(a.created_at)}</div>
+                                <div className="text-[12px] font-bold text-slate-600"><Dots items={[people.byId.get(a.author_id)?.name || '—', timeOf(a.created_at)]} /></div>
                                 {a.text && <p className="text-[13px] text-slate-800 whitespace-pre-line break-words">{a.text}</p>}
                                 {a.photos?.length > 0 && <div className="mt-1.5"><Photos photos={a.photos} fileIds={a.photo_file_ids} /></div>}
                             </div>

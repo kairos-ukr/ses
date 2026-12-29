@@ -15,7 +15,7 @@ import {
     FaHistory, FaArrowDown, FaArrowUp, FaExchangeAlt, FaTrash,
     FaLock, FaUnlock, FaShoppingCart, FaHandshake, FaInfoCircle, FaHardHat,
     FaChevronDown, FaFileAlt, FaWarehouse, FaUserTie, FaSlidersH, FaTimes,
-} from 'react-icons/fa';
+} from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import {
     T, Btn, Chip, Segmented, Bar, Modal, EmptyState, Skeleton,
@@ -259,7 +259,7 @@ export default function ItemMovementHistoryModal({ isOpen, onClose, item, wareho
                         <div className="flex items-center gap-1.5 flex-wrap">
                             <OpChip type={m.operation_type} />
                             <span className="text-[11px] font-semibold text-slate-700 tabular-nums">{fmtDate(date)}</span>
-                            <span className="text-[10px] text-slate-400 tabular-nums">{fmtTime(date)}</span>
+                            <span className="text-[12px] text-slate-400 tabular-nums">{fmtTime(date)}</span>
                         </div>
                         {showRoute && (
                             <div className="text-[12px] text-slate-600 mt-1 leading-snug">{routeOf(m)}</div>
@@ -278,7 +278,7 @@ export default function ItemMovementHistoryModal({ isOpen, onClose, item, wareho
                     <div className={`text-[14px] font-black tabular-nums whitespace-nowrap flex-shrink-0
                         ${c.sign === '+' ? 'text-emerald-700' : c.sign === '−' ? 'text-rose-700' : 'text-slate-700'}`}>
                         {c.sign}{num(m.quantity)}
-                        <span className="text-[9px] font-bold text-slate-400 ml-0.5">{unit}</span>
+                        <span className="text-[12px] font-bold text-slate-400 ml-0.5">{unit}</span>
                     </div>
                 </div>
             </div>
@@ -332,7 +332,7 @@ export default function ItemMovementHistoryModal({ isOpen, onClose, item, wareho
                         options={PERIODS}
                     />
                     <Btn
-                        variant={filtersOpen || hasExtraFilters ? 'primary' : 'outline'}
+                        variant={filtersOpen || hasExtraFilters ? 'on' : 'outline'}
                         icon={FaSlidersH}
                         onClick={() => setFiltersOpen(v => !v)}
                         className="flex-shrink-0"
@@ -363,25 +363,25 @@ export default function ItemMovementHistoryModal({ isOpen, onClose, item, wareho
                 {/* Підсумки — один щільний рядок замість трьох великих плиток */}
                 <div className={`${T.inset} px-3 py-2 flex items-center justify-between gap-3 flex-wrap`}>
                     <span className="inline-flex items-baseline gap-1.5">
-                        <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Надійшло</span>
+                        <span className="text-[9.5px] font-black r text-slate-400">Надійшло</span>
                         <b className="text-[14px] font-black tabular-nums text-emerald-700">{num(totals.in)}</b>
                     </span>
                     <span className="inline-flex items-baseline gap-1.5">
-                        <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Відвантажено</span>
+                        <span className="text-[9.5px] font-black r text-slate-400">Відвантажено</span>
                         <b className="text-[14px] font-black tabular-nums text-amber-700">{num(totals.out)}</b>
                     </span>
                     <span className="inline-flex items-baseline gap-1.5">
-                        <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Списано</span>
+                        <span className="text-[9.5px] font-black r text-slate-400">Списано</span>
                         <b className={`text-[14px] font-black tabular-nums ${totals.off > 0 ? 'text-rose-700' : 'text-slate-400'}`}>
                             {num(totals.off)}
                         </b>
                     </span>
                     <span className="inline-flex items-baseline gap-1.5 sm:ml-auto">
-                        <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Різниця</span>
+                        <span className="text-[9.5px] font-black r text-slate-400">Різниця</span>
                         <b className={`text-[14px] font-black tabular-nums ${totals.net >= 0 ? 'text-slate-900' : 'text-rose-700'}`}>
                             {totals.net > 0 ? '+' : ''}{num(totals.net)}
                         </b>
-                        <span className="text-[9px] font-bold text-slate-400">{unit}</span>
+                        <span className="text-[12px] font-bold text-slate-400">{unit}</span>
                     </span>
                 </div>
 
@@ -446,7 +446,7 @@ export default function ItemMovementHistoryModal({ isOpen, onClose, item, wareho
                                                 <div className="flex items-center gap-1.5 flex-shrink-0">
                                                     <span className="text-[15px] font-black tabular-nums text-slate-900">
                                                         {num(g.net)}
-                                                        <span className="text-[9px] font-bold text-slate-400 ml-0.5">{unit}</span>
+                                                        <span className="text-[12px] font-bold text-slate-400 ml-0.5">{unit}</span>
                                                     </span>
                                                     <FaChevronDown
                                                         size={10}

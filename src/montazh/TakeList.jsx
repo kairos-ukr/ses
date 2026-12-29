@@ -9,12 +9,12 @@
 // =====================================================================
 
 import React, { useState } from 'react';
-import { FaToolbox, FaShieldAlt, FaBolt, FaBoxOpen, FaChevronDown, FaExclamationTriangle, FaUndo } from 'react-icons/fa';
+import { FaToolbox, FaShieldAlt, FaBolt, FaBoxOpen, FaChevronDown, FaExclamationTriangle, FaUndo } from '../ui/icons';
 import { splitTake, takeSummary, takeQty } from '../domain/takeList';
 
 const ICON = { protection: FaShieldAlt, equipment: FaBolt, materials: FaBoxOpen };
 
-const Rows = ({ rows, line = 'border-slate-100', note }) => rows.map((r, i) => (
+const Rows = ({ rows, line = 'border-slate-200/80', note }) => rows.map((r, i) => (
     <div key={r.id} className={`flex items-start gap-3 py-2 ${i ? `border-t ${line}` : ''}`}>
         <div className="min-w-0 flex-1 text-[14.5px] text-slate-900 leading-snug break-words">
             {r.name}
@@ -28,10 +28,10 @@ function Group({ g, bad }) {
     const Icon = ICON[g.key] || FaBoxOpen;
     return (
         <div className="mt-2.5 first:mt-0">
-            <div className={`text-[11.5px] font-bold uppercase tracking-wide inline-flex items-center gap-1.5 ${bad ? 'text-rose-700' : 'text-slate-500'}`}>
+            <div className={`text-[13.5px] font-semibold inline-flex items-center gap-1.5 ${bad ? 'text-rose-700' : 'text-slate-500'}`}>
                 <Icon size={11} /> {g.title} · {g.rows.length}
             </div>
-            <Rows rows={g.rows} line={bad ? 'border-rose-100' : 'border-slate-100'}
+            <Rows rows={g.rows} line={bad ? 'border-rose-100' : 'border-slate-200/80'}
                 note={bad ? null : (r) => r.missing > 0 && <div className="text-[12.5px] font-semibold text-amber-800">на складі лише {takeQty(r.have)}</div>} />
         </div>
     );
@@ -42,7 +42,7 @@ export default function TakeList({ rows, open: initial = false, className = 'mt-
     if (!rows?.length) return null;
     const { take, absent, back, takeGroups, absentGroups, warehouses } = splitTake(rows);
     return (
-        <div className={`rounded-xl border-2 border-slate-300 bg-white overflow-hidden ${className}`}>
+        <div className={`rounded-xl border border-slate-300 bg-white overflow-hidden ${className}`}>
             <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
                 className="w-full min-h-[52px] px-3 py-2.5 flex items-center gap-3 text-left">
                 <FaToolbox size={18} className="flex-shrink-0 text-slate-900" />

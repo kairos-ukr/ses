@@ -8,7 +8,7 @@
 // =====================================================================
 
 import React, { useEffect, useState } from 'react';
-import { FaCalendarDay } from 'react-icons/fa';
+import { FaCalendarDay } from '../ui/icons';
 
 import { useAuth } from '../AuthProvider';
 import { T, Tip, useToast, humanError } from '../ui';
@@ -41,8 +41,8 @@ export default function DaySwitchSetting() {
 
     return (
         <div className={`${T.card} overflow-hidden`}>
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
-                <h2 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2">
+            <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center gap-2">
+                <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2">
                     <FaCalendarDay size={13} className="text-indigo-500" /> Графік: коли показувати завтра
                 </h2>
                 <Tip text="До цієї години на «Сьогодні» в офісі й у «Монтажі» головний — сьогоднішній графік, з неї — завтрашній: куди їдемо, з ким, на чому і що взяти. Звіт за сьогодні бригада може надіслати до півночі." />

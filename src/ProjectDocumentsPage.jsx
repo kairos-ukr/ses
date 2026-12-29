@@ -17,10 +17,11 @@ import { useParams } from "react-router-dom";
 import {
     FaCloudUploadAlt, FaFilePdf, FaFileImage, FaFileAlt, FaTimes, FaDownload,
     FaTrash, FaRegFile, FaFileExcel, FaFileWord, FaSpinner, FaThLarge, FaList, FaSyncAlt, FaExternalLinkAlt,
-} from "react-icons/fa";
+} from "./ui/icons";
 import { T, TONE, Btn, useToast } from "./ui";
 import { useAuth } from "./AuthProvider";
 import { ingestOfferInBackground } from "./utils/commercialOffer";
+import { Dots } from './ui';
 
 const SERVER_URL = 'https://quiet-water-a1ad.kairosost38500.workers.dev';
 const PAGE = 24;
@@ -282,10 +283,10 @@ export default function ProjectDocumentsPage({ project: propProject }) {
                             return (
                                 <button key={type} type="button" onClick={() => setActiveFilter(type)}
                                     className={`h-8 px-3 rounded-full text-[12.5px] font-semibold border inline-flex items-center gap-1.5 whitespace-nowrap transition-colors
-                                        ${isActive ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
+                                        ${isActive ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
                                     {type !== "Всі" && <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-white' : toneOf(type).bar}`} />}
                                     {type}
-                                    <span className={`tabular-nums text-[11.5px] ${isActive ? 'text-indigo-100' : 'text-slate-400'}`}>{counts[type] || 0}</span>
+                                    <span className={`tabular-nums text-[11.5px] ${isActive ? 'text-indigo-700' : 'text-slate-500'}`}>{counts[type] || 0}</span>
                                 </button>
                             );
                         })}
@@ -315,7 +316,7 @@ export default function ProjectDocumentsPage({ project: propProject }) {
                             {DOC_TYPES.map(t => (
                                 <button key={t} type="button" onClick={() => { setDocType(t); setTypeError(false); }}
                                     className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-semibold transition-colors
-                                        ${docType === t ? 'bg-indigo-600 border-indigo-600 text-white' : typeError ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                                        ${docType === t ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : typeError ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
                                     {t}
                                 </button>
                             ))}
@@ -341,7 +342,7 @@ export default function ProjectDocumentsPage({ project: propProject }) {
                         </div>
 
                         {uploadFiles.length > 0 && (
-                            <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-52 overflow-y-auto custom-scrollbar">
+                            <ul className="rounded-xl border border-slate-200 divide-y divide-slate-200/70 max-h-52 overflow-y-auto custom-scrollbar">
                                 {uploadFiles.map((file, i) => (
                                     <li key={i} className="flex items-center gap-2 px-3 py-2 text-[12.5px]">
                                         <FileIcon kind={kindOf(file.type, file.name)} />
@@ -390,7 +391,7 @@ export default function ProjectDocumentsPage({ project: propProject }) {
                     {shown.map(doc => <DocumentCard key={doc.id} doc={doc} onPreview={() => setPreview(doc)} />)}
                 </div>
             ) : (
-                <ul className={`${T.card} divide-y divide-slate-100 overflow-hidden`}>
+                <ul className={`${T.card} divide-y divide-slate-200/70 overflow-hidden`}>
                     {shown.map(doc => <DocumentRow key={doc.id} doc={doc} onPreview={() => setPreview(doc)} />)}
                 </ul>
             )}
@@ -491,6 +492,9 @@ const Thumb = ({ doc, size, className, iconSize }) => {
     );
 };
 
+// Довга назва файлу переноситься після «_», а не посеред слова
+const softName = (name) => String(name || '').replace(/(\d) (?=квт)/gi, '$1\u00a0').replace(/_(?=\S)/g, '_\u200b').replace(/ ([А-ЯІЇЄҐ]\S{0,2})(?=[\s_]|$)/g, '\u00a0$1');
+
 const DocumentCard = ({ doc, onPreview }) => {
     const tone = toneOf(doc.docType);
     return (
@@ -500,17 +504,17 @@ const DocumentCard = ({ doc, onPreview }) => {
             </button>
             <div className="p-2.5 flex-1 flex flex-col gap-1.5">
                 <button type="button" onClick={onPreview} className="text-left text-[12.5px] font-semibold text-slate-800 leading-snug break-words group-hover:text-indigo-700">
-                    {doc.name}
+                    {softName(doc.name)}
                 </button>
-                <div className="mt-auto flex items-center justify-between gap-1.5">
-                    <span className={`px-1.5 py-0.5 rounded border text-[10.5px] font-semibold leading-tight ${tone.chip}`}>{doc.docType || 'Документ'}</span>
+                <div className="mt-auto flex items-end justify-between gap-1.5">
+                    <span className={`px-2 py-0.5 rounded-md border text-[11.5px] font-medium leading-tight ${tone.chip}`}>{doc.docType || 'Документ'}</span>
                     {doc.webContentLink && (
                         <a href={doc.webContentLink} aria-label="Завантажити" title="Завантажити"
                             className="w-7 h-7 flex-shrink-0 rounded-md flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><FaDownload size={11} /></a>
                     )}
                 </div>
-                <div className="text-[11px] text-slate-400 tabular-nums">
-                    {doc.createdTime ? new Date(doc.createdTime).toLocaleDateString('uk-UA') : ''}{doc.size ? ` · ${formatBytes(doc.size)}` : ''}
+                <div className="text-[12px] text-slate-500 tabular-nums">
+                    <Dots items={[doc.createdTime && new Date(doc.createdTime).toLocaleDateString('uk-UA'), doc.size && formatBytes(doc.size)]} />
                 </div>
             </div>
         </div>
@@ -525,9 +529,9 @@ const DocumentRow = ({ doc, onPreview }) => {
                 <Thumb doc={doc} size={120} className="w-12 h-12 rounded-lg border border-slate-200" iconSize={18} />
             </button>
             <button type="button" onClick={onPreview} className="min-w-0 flex-1 text-left">
-                <div className="text-[13px] font-semibold text-slate-800 leading-snug break-words">{doc.name}</div>
+                <div className="text-[13px] font-semibold text-slate-800 leading-snug break-words">{softName(doc.name)}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-slate-400">
-                    <span className={`px-1.5 py-0.5 rounded border text-[10.5px] font-semibold ${tone.chip}`}>{doc.docType || 'Документ'}</span>
+                    <span className={`px-2 py-0.5 rounded-md border text-[11.5px] font-medium ${tone.chip}`}>{doc.docType || 'Документ'}</span>
                     <span className="tabular-nums">{doc.createdTime ? new Date(doc.createdTime).toLocaleDateString('uk-UA') : ''}</span>
                     {doc.size ? <span className="tabular-nums">{formatBytes(doc.size)}</span> : null}
                 </div>

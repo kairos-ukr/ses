@@ -11,7 +11,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaSignOutAlt, FaMobileAlt, FaEye, FaSearch, FaArrowLeft, FaHistory, FaCar, FaTools } from 'react-icons/fa';
+import { FaSignOutAlt, FaMobileAlt, FaEye, FaSearch, FaArrowLeft, FaHistory, FaCar, FaTools } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
@@ -218,7 +218,7 @@ function MyCar({ who, canWrite, onChanged }) {
                     <span className="flex-shrink-0">Повернеться з ремонту</span>
                     <input type="date" value={car.until || ''} disabled={!canWrite} min={isoDay()}
                         onChange={e => save({ until: e.target.value || null })}
-                        className="flex-1 min-w-0 h-11 px-2 rounded-xl border-2 border-slate-300 bg-white text-[15px]" />
+                        className="flex-1 min-w-0 h-11 px-2 rounded-xl border border-slate-300 bg-white text-[15px]" />
                 </label>
             )}
         </Card>
@@ -236,8 +236,8 @@ function PreviewPicker({ people, who, me, preview, setPreview }) {
     return (
         <Card>
             <Label icon={FaEye} right={preview ? 'лише перегляд' : null}>Переглянути як монтажник</Label>
-            {preview && <Big small tone="dark" className="mb-2" onClick={() => setPreview(null)}>Повернутися до себе ({me?.name})</Big>}
-            <label className="flex items-center gap-2 px-3 h-11 rounded-xl border-2 border-slate-300 focus-within:border-slate-900">
+            {preview && <Big small tone="dark" className="mb-2" onClick={() => setPreview(null)}>Повернутися до себе</Big>}
+            <label className="flex items-center gap-2 px-3 h-11 rounded-xl border border-slate-300 focus-within:border-indigo-500">
                 <FaSearch size={12} className="text-slate-400" />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="Ім'я монтажника" className="flex-1 min-w-0 outline-none text-[15px] bg-transparent" />
             </label>

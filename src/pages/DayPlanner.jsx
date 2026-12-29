@@ -30,13 +30,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     FaPlus, FaTrash, FaHistory, FaShuttleVan, FaCar, FaPaperPlane, FaCheck, FaSave, FaHardHat, FaUserTie,
     FaTasks, FaRoute, FaTimes, FaExclamationTriangle, FaPen, FaUserSlash, FaStar, FaChevronDown, FaSuitcase,
-} from 'react-icons/fa';
+} from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { T, Btn, IconBtn, Chip, Picker, Segmented, Skeleton, Tip, useToast, humanError } from '../ui';
+import { Dots, glue, T, Btn, IconBtn, Chip, Picker, Segmented, Skeleton, Tip, useToast, humanError } from '../ui';
 import { normalizeGroupKey, getStageGroupLabel } from '../domain/stages';
 import { inSchedule } from '../domain/access';
 import { loadReadiness } from '../domain/pipeline';
+import { suggestFor } from '../domain/ready';
+import { ReadyChip } from './planning/ReadyAnswer';
 import { loadTakeLists } from '../domain/takeList';
 import TakeLine from './provisioning/TakeLine';
 
@@ -47,7 +49,7 @@ const MARKABLE = ['VACATION', 'SICK_LEAVE'];
 const CLOSED = ['completed', 'cancelled', 'lost'];
 // Етапи, з якими об'єкт іде до монтажу; у пошуку об'єктів вони зверху
 const BUILD_STAGES = ['equipment', 'complectation', 'installation', 'monitoring_setup'];
-const STAGE_RANK = { installation: 0, monitoring_setup: 1, complectation: 2, equipment: 3, tech_review: 4, project: 5, proposal: 6 };
+const STAGE_RANK = { installation: 0, monitoring_setup: 1, complectation: 2, equipment: 3, tech_review: 4, project: 5, proposal: 6, documents: 7 };
 const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 86400000);
 
 const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -198,6 +200,7 @@ function Block({ b, idx, ctx, readOnly, active, error, onFocus, onChange, onRemo
     const [pickObj, setPickObj] = useState(!b.installationId);
     const obj = !isCustom(b) && b.installationId ? objByCid.get(Number(b.installationId)) : null;
     const set = (patch) => onChange({ ...b, ...patch });
+    const ready = !isCustom(b) && b.installationId ? ctx.readyOf(b.installationId) : null;
     const key = tKey(b.transport);
     const shared = key ? sharedWith(key, b.id) : [];
     const owners = cars.filter(c => c.status === 'own');
@@ -237,17 +240,17 @@ function Block({ b, idx, ctx, readOnly, active, error, onFocus, onChange, onRemo
         return (
             <section className={`${T.card} p-3.5 space-y-1.5`}>
                 <div className="text-[14.5px] font-bold text-slate-900 break-words">
-                    {isCustom(b) ? (b.notes || 'Завдання') : <><span className="font-mono text-[11.5px] text-slate-400 mr-1.5">СЕС-{b.installationId}</span>{obj?.name || `Об'єкт #${b.installationId}`}</>}
+                    {isCustom(b) ? (b.notes || 'Завдання') : glue(obj?.name) || `Об'єкт #${b.installationId}`}
                 </div>
-                {b.trip && <Chip tone="accent" icon={FaSuitcase}>відрядження · добові</Chip>}
+                {!isCustom(b) && <div className="!mt-0.5 text-[12.5px] text-slate-500"><Dots items={[`СЕС-${b.installationId}`, obj?.client?.populated_place]} /></div>}
+                {b.trip && <Chip tone="accent" icon={FaSuitcase}>відрядження, добові</Chip>}
                 {!isCustom(b) && b.notes && <div className="text-[13px] text-slate-600 break-words">{b.notes}</div>}
                 {!isCustom(b) && <TakeLine rows={ctx.takeOf(b.installationId)} />}
                 <div className="text-[13px] text-slate-700 break-words">{b.workers.map(nameOf).join(', ') || 'без людей'}</div>
                 {b.transport && (
                     <div className="text-[12.5px] text-indigo-700 font-semibold inline-flex items-start gap-1.5 break-words">
                         {b.transport.kind === 'own' ? <FaCar size={11} className="mt-0.5" /> : <FaShuttleVan size={11} className="mt-0.5" />}
-                        {b.transport.kind === 'vehicle' ? (veh?.name || 'авто') : b.transport.kind === 'own' ? `власне авто: ${nameOf(b.transport.cid)}` : 'без авто'}
-                        {b.driver != null && b.transport.kind !== 'none' && ` · водій ${nameOf(b.driver)}`}
+                        <span className="min-w-0"><Dots items={[b.transport.kind === 'vehicle' ? (veh?.name || 'авто') : b.transport.kind === 'own' ? `власне авто: ${nameOf(b.transport.cid)}` : 'без авто', b.driver != null && b.transport.kind !== 'none' && `водій ${nameOf(b.driver)}`]} /></span>
                     </div>
                 )}
             </section>
@@ -272,13 +275,20 @@ function Block({ b, idx, ctx, readOnly, active, error, onFocus, onChange, onRemo
                             onCancel={() => setPickObj(false)}
                             placeholder="Оберіть об'єкт…" searchPlaceholder="Номер, назва, місто…" icon={FaHardHat} />
                     ) : (
-                        <button type="button" onClick={() => setPickObj(true)} className="text-left w-full group">
-                            <div className="text-[14.5px] font-bold text-slate-900 leading-snug break-words">
-                                <span className="font-mono text-[11.5px] text-slate-400 mr-1.5">СЕС-{b.installationId}</span>{obj?.name || `Об'єкт #${b.installationId}`}
-                                <FaPen size={9} className="inline ml-2 text-slate-300 group-hover:text-indigo-500" />
-                            </div>
-                            {obj?.client?.populated_place && <div className="text-[12.5px] text-slate-500">{obj.client.populated_place}</div>}
+                        <button type="button" onClick={() => setPickObj(true)} className="text-left w-full group flex items-start gap-2">
+                            <span className="min-w-0">
+                                <span className="block text-[14.5px] font-bold text-slate-900 leading-snug break-words">{glue(obj?.name) || `Об'єкт #${b.installationId}`}</span>
+                                <span className="block text-[12.5px] text-slate-500"><Dots items={[`СЕС-${b.installationId}`, obj?.client?.populated_place]} /></span>
+                            </span>
+                            <FaPen size={10} className="mt-[5px] flex-shrink-0 text-slate-400 group-hover:text-indigo-600" />
                         </button>
+                    )}
+                    {!isCustom(b) && b.installationId && !pickObj && ready && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-slate-600">
+                            <ReadyChip r={ready} />
+                            {!ready.materials.ok && ready.key === 'go' && <span className="text-rose-700">{ready.materials.text}</span>}
+                            {ready.note && <span className="break-words">«{ready.note}»</span>}
+                        </div>
                     )}
                     {!isCustom(b) && b.installationId && !pickObj && <TakeLine rows={ctx.takeOf(b.installationId)} className="mt-1" />}
                     {!isCustom(b) && b.installationId && (
@@ -287,8 +297,8 @@ function Block({ b, idx, ctx, readOnly, active, error, onFocus, onChange, onRemo
                     {b.installationId && (
                         <button type="button" onClick={() => set({ trip: !b.trip })} aria-pressed={!!b.trip}
                             className={`mt-2 h-8 px-2.5 rounded-lg border text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors
-                                ${b.trip ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300'}`}>
-                            <FaSuitcase size={10} /> {b.trip ? 'Відрядження · добові' : 'Відрядження'}
+                                ${b.trip ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300'}`}>
+                            <FaSuitcase size={10} /> {b.trip ? 'Відрядження, добові' : 'Відрядження'}
                         </button>
                     )}
                 </div>
@@ -319,8 +329,7 @@ function Block({ b, idx, ctx, readOnly, active, error, onFocus, onChange, onRemo
                     <div className="rounded-lg bg-indigo-50 border border-indigo-100 px-3 py-2 text-[13px] text-indigo-900 flex items-start gap-2">
                         <FaShuttleVan size={12} className="mt-0.5 flex-shrink-0 text-indigo-500" />
                         <span className="min-w-0 break-words">
-                            <b>{[pinnedVehicle.name, pinnedVehicle.plate].filter(Boolean).join(' · ')}</b> · водій {nameOf(b.driver)}
-                            <span className="text-indigo-600/80"> — закріплене авто</span>
+                            <Dots items={[<b>{pinnedVehicle.name}</b>, pinnedVehicle.plate, `водій ${nameOf(b.driver)}`, <span className="text-indigo-600/80">закріплене авто</span>]} />
                             {shared.length > 0 && <span className="block text-[12.5px] text-indigo-700">Цим авто також: {shared.join(', ')}</span>}
                         </span>
                     </div>
@@ -386,7 +395,8 @@ function Block({ b, idx, ctx, readOnly, active, error, onFocus, onChange, onRemo
 /* ---------------------------------------------------------------------
  *  День
  * ------------------------------------------------------------------- */
-export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }) {
+/** ready — готовність об'єктів (id → { r }); addId — об'єкт, який «Готовність» просить поставити в цей день */
+export default function DayPlanner({ date, me, canManage, canEditPast, onSaved, ready = null, addId = null, onAdded }) {
     const toast = useToast();
     const today = isoDay();
     const readOnly = !canManage || (date < today && !canEditPast);
@@ -407,7 +417,7 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
     const [busy, setBusy] = useState(false);
     const [autoSave, setAutoSave] = useState(null);
     const [absent, setAbsent] = useState({ status: 'VACATION', until: '' });
-    const [recent, setRecent] = useState([]);       // хто де працював останні два тижні
+    const [recent, setRecent] = useState(null);     // хто де працював останні два тижні
     const [readiness, setReadiness] = useState({}); // забезпечення матеріалами, %
     const [takeLists, setTakeLists] = useState(new Map()); // що взяти з собою: об'єкт → позиції
     const [recOpen, setRecOpen] = useState(true);
@@ -503,7 +513,7 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
         if (!base) return [];
         const used = new Set(blocks.filter(b => !isCustom(b) && b.installationId).map(b => Number(b.installationId)));
         const last = new Map();
-        recent.forEach(r => {
+        (recent || []).forEach(r => {
             const id = Number(r.installation_custom_id);
             const cur = last.get(id);
             if (!cur || r.work_date > cur.day) last.set(id, { day: r.work_date, crew: [Number(r.employee_custom_id)] });
@@ -515,6 +525,9 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
             const stage = normalizeGroupKey(o.workflow_stage);
             const rd = readiness[o.custom_id];
             const prev = last.get(o.custom_id);
+            // Що каже менеджер: підтверджені — першими, «клієнту зручно пізніше» — не радимо
+            const told = suggestFor(ready?.get(o.custom_id)?.r, date);
+            if (told?.skip) return;
             let score = 0;
             const why = [];
             if (prev) {
@@ -524,18 +537,19 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
             }
             if (stage === 'installation') {
                 score = Math.max(score, 80 + (rd != null ? rd / 10 : 0));
-                why.push(rd != null ? `монтаж, матеріали ${rd}%` : 'етап «Монтаж»');
+                why.push(rd != null && !told ? `монтаж, матеріали ${rd}%` : 'етап «Монтаж»');
             } else if (stage === 'monitoring_setup') {
                 score = Math.max(score, 60);
                 why.push('запуск станції');
             } else if ((stage === 'complectation' || stage === 'equipment') && rd != null && rd >= 90) {
                 score = Math.max(score, 55);
-                why.push(`матеріали готові на ${rd}%`);
+                if (!told) why.push(`матеріали готові на ${rd}%`);
             }
+            if (told) { score = Math.max(score, told.score); why.unshift(told.why); }
             if (score > 0) out.push({ o, score, why: why.join(' · '), crew: prev?.crew || [] });
         });
         return out.sort((a, b) => b.score - a.score).slice(0, 8);
-    }, [base, blocks, recent, readiness, date]);
+    }, [base, blocks, recent, readiness, ready, date]);
 
     // Наживо: зміни інших людей по цьому дню
     useEffect(() => {
@@ -590,6 +604,7 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
         return {
             nameOf, objByCid, offMap, busyIn, blockTitle, carOf, isInstall,
             takeOf: (cid) => takeLists.get(Number(cid)),
+            readyOf: (cid) => ready?.get(Number(cid))?.r || null,
             vehicles: base.vehicles,
             cars: base.cars,
             people: staff.map(e => ({ id: Number(e.custom_id), label: e.name, searchOnly: !isInstall(e) })),
@@ -607,7 +622,7 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
                             id: o.custom_id,
                             label: [`СЕС-${o.custom_id}`, o.name || o.client?.name, o.client?.populated_place,
                                 o.workflow_stage ? getStageGroupLabel(st) : null, o.status === 'on_hold' ? 'на паузі' : null].filter(Boolean).join(' · '),
-                            hint: rec ? `★ рекомендовано: ${rec.why}` : null,
+                            hint: rec ? `рекомендовано: ${rec.why}` : null,
                             rank: rec ? rec.i - 100 : o.status === 'on_hold' ? 50 : (STAGE_RANK[st] ?? 10),
                         };
                     })
@@ -640,7 +655,7 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
                 return null;
             },
         };
-    }, [base, day, blocks, recommend, takeLists]);
+    }, [base, day, blocks, recommend, takeLists, ready]);
 
     /* ---- Дії з блоками ---- */
     const changeBlock = (nb) => {
@@ -696,6 +711,20 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
         addBlock({ installationId: r.o.custom_id, workers: crew });
         toast(`Додано: ${r.o.name || `СЕС-${r.o.custom_id}`}${crew.length ? ` · бригада минулого разу (${crew.length})` : ''}`);
     };
+
+    // «У графік» зі списку готовності: об'єкт одразу стає в цей день
+    const addedRef = useRef(null);
+    // Спрацьовує один раз на об'єкт (addedRef), коли день завантажився
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        if (!addId || readOnly || !ctx || recent === null || addedRef.current === addId) return;
+        addedRef.current = addId;
+        const there = blocks.find(b => Number(b.installationId) === addId);
+        const o = ctx.objByCid.get(addId);
+        if (there) setActive(there.id);
+        else if (o) addRecommended(recommend.find(r => r.o.custom_id === addId) || { o, crew: [] });
+        onAdded?.();
+    });
 
     const addVisit = (v) => {
         const empById = new Map(base.employees.map(e => [e.id, e]));
@@ -801,15 +830,15 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
     const draftByOther = draft && draft.updated_by_email && draft.updated_by_email !== me?.email;
 
     return (
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-3 items-start">
+        <div data-hold-update={dirty && !readOnly ? '' : undefined} className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
             {/* ГРАФІК ДНЯ */}
             <div className="space-y-3 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                     <Chip tone={sentState === 'sent' ? 'ok' : sentState === 'changed' ? 'warn' : 'neutral'}>
-                        {sentState === 'sent' ? `Надіслано ${timeOf(pub.published_at)}${pub.sent_at ? ' · у Telegram' : ''}`
+                        {sentState === 'sent' ? `Надіслано ${timeOf(pub.published_at)}${pub.sent_at ? ' у Telegram' : ''}`
                             : sentState === 'changed' ? 'Змінено після надсилання' : 'Ще не надіслано'}
                     </Chip>
-                    <span className="text-[12.5px] text-slate-500">{list.filter(meaningful).length} завд. · {peopleCount} люд.</span>
+                    <span className="text-[12.5px] text-slate-500"><Dots items={[`${list.filter(meaningful).length} завд.`, `${peopleCount} люд.`]} /></span>
                     {!readOnly && (
                         <span className="text-[12px] text-slate-400">
                             {autoSave === 'saving' ? 'чернетка зберігається…' : autoSave === 'saved' ? 'чернетку збережено' : autoSave === 'error' ? 'чернетку не збережено' : ''}
@@ -835,7 +864,7 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
                 )}
                 {!readOnly && !draftNotice && draftByOther && dirty === false && (
                     <div className="text-[12.5px] text-slate-500">
-                        {base.employees.find(e => e.email === draft.updated_by_email)?.name || draft.updated_by_email} зараз складає цей день ({timeOf(draft.updated_at)}) · <button type="button" className="font-semibold text-indigo-600 hover:underline" onClick={openDraft}>подивитись</button>
+                        {base.employees.find(e => e.email === draft.updated_by_email)?.name || draft.updated_by_email} зараз складає цей день ({timeOf(draft.updated_at)}). <button type="button" className="font-semibold text-indigo-600 hover:underline" onClick={openDraft}>Подивитись</button>
                     </div>
                 )}
 
@@ -855,26 +884,25 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
                 {!readOnly && recommend.length > 0 && (
                     <div className={`${T.card} overflow-hidden`}>
                         <button type="button" onClick={() => setRecOpen(v => !v)} aria-expanded={recOpen}
-                            className="w-full px-3.5 py-2.5 flex items-center gap-2 text-left hover:bg-slate-50">
-                            <FaStar size={12} className="text-amber-500 flex-shrink-0" />
-                            <span className="text-[13.5px] font-bold text-slate-900">Рекомендовані до виїзду</span>
+                            className="w-full px-4 min-h-[54px] py-2.5 flex items-center gap-2 text-left hover:bg-[#fafbff]">
+                            <FaStar size={14} className="text-amber-500 flex-shrink-0" />
+                            <span className="text-[16px] font-bold tracking-[-0.015em] text-slate-900">Рекомендовані до виїзду</span>
                             <Chip tone="warn">{recommend.length}</Chip>
                             <span onClick={e => e.stopPropagation()}>
-                                <Tip width={300} text="Де бригада вже працювала останні два тижні (продовжити — з тими самими людьми), об'єкти на «Монтажі» й «Запуску», і ті, де матеріали вже готові. Завершених, скасованих і на паузі тут немає." />
+                                <Tip width={300} text="Де бригада вже працювала останні два тижні (продовжити — з тими самими людьми), об'єкти на «Монтажі» й «Запуску», і ті, де матеріали вже готові. Першими — ті, де менеджер сказав «Можна їхати». Де клієнту зручно пізніше, завершених, скасованих і на паузі тут немає." />
                             </span>
                             <FaChevronDown size={10} className={`ml-auto text-slate-400 transition-transform ${recOpen ? 'rotate-180' : ''}`} />
                         </button>
                         {recOpen && (
-                            <div className="px-2.5 pb-2.5 grid grid-cols-1 md:grid-cols-2 gap-2">
+                            <div className="px-3 pb-3 grid grid-cols-1 md:grid-cols-2 gap-2">
                                 {recommend.map(r => {
                                     const crew = r.crew.filter(cid => !ctx.offMap.has(cid) && !ctx.busyIn.has(cid));
                                     return (
-                                        <div key={r.o.custom_id} className="rounded-lg border border-slate-200 bg-white p-2.5 flex items-start gap-2">
+                                        <div key={r.o.custom_id} className="rounded-lg border border-slate-200 bg-white p-3 flex items-start gap-2">
                                             <div className="min-w-0 flex-1">
-                                                <div className="text-[13px] font-semibold text-slate-900 break-words">
-                                                    <span className="font-mono text-[11px] text-slate-400 mr-1">СЕС-{r.o.custom_id}</span>{r.o.name || r.o.client?.name}
-                                                </div>
-                                                <div className="text-[12px] text-slate-500 break-words">{[r.o.client?.populated_place, r.why].filter(Boolean).join(' · ')}</div>
+                                                <div className="text-[13.5px] font-semibold text-slate-900 leading-snug break-words">{glue(r.o.name || r.o.client?.name)}</div>
+                                                <div className="mt-0.5 text-[12.5px] text-slate-500 leading-snug"><Dots items={[`СЕС-${r.o.custom_id}`, r.o.client?.populated_place]} /></div>
+                                                <div className="text-[12.5px] text-slate-600 leading-snug"><Dots text={r.why} /></div>
                                                 {crew.length > 0 && (
                                                     <div className="text-[12px] text-slate-600 break-words">бригада: {crew.map(ctx.nameOf).join(', ')}</div>
                                                 )}
@@ -911,13 +939,13 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
 
                 {/* Зберегти / надіслати — завжди під рукою */}
                 {!readOnly && (
-                    <div className="sticky bottom-0 z-20 -mx-1 px-1 pt-2 pb-2 bg-gradient-to-t from-slate-100 via-slate-100/95 to-transparent">
+                    <div className="sticky bottom-0 z-20 pt-2 pb-3">
                         <div className={`${T.card} p-2 flex flex-wrap items-center gap-2 shadow-lg`}>
-                            <span className="text-[12.5px] text-slate-500 px-1.5 flex-1 min-w-[140px]">
+                            <span className="w-full sm:w-auto sm:flex-1 text-[12.5px] text-slate-500 px-1.5">
                                 {dirty ? 'Є незбережені зміни' : sentState === 'sent' ? 'Усе збережено й надіслано' : 'Усе збережено'}
                             </span>
-                            <Btn variant="outline" icon={FaCheck} onClick={() => save(false)} disabled={busy || !dirty}>Зберегти</Btn>
-                            <Btn variant="accent" icon={FaPaperPlane} onClick={() => save(true)} disabled={busy || (!dirty && sentState === 'sent') || !list.some(meaningful)}>
+                            <Btn variant="outline" icon={FaCheck} className="flex-1 sm:flex-none" onClick={() => save(false)} disabled={busy || !dirty}>Зберегти</Btn>
+                            <Btn variant="accent" icon={FaPaperPlane} className="flex-1 sm:flex-none" onClick={() => save(true)} disabled={busy || (!dirty && sentState === 'sent') || !list.some(meaningful)}>
                                 {busy ? 'Зберігаємо…' : sentState === 'none' ? 'Зберегти й надіслати' : 'Надіслати оновлення'}
                             </Btn>
                         </div>
@@ -926,10 +954,10 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
             </div>
 
             {/* ЛЮДИ ДНЯ */}
-            <aside className="space-y-3">
+            <aside className="space-y-4">
                 <div className={`${T.card} overflow-hidden`}>
-                    <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                        <h3 className="text-[14px] font-bold text-slate-900 inline-flex items-center gap-1.5">
+                    <div className="px-3.5 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+                        <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-1.5">
                             {autoOff ? 'Не в графіку — вихідний' : 'Вільні монтажники'}
                             {autoOff && <Tip width={260} text="Монтажник, якого немає в графіку цього дня, — вихідний сам собою. Окремо відмічаються лише відпустка й лікарняний." />}
                         </h3>
@@ -955,27 +983,27 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
 
                 {/* Відсутні: спершу що (вихідний / відпустка / лікарняний), потім кого — і одразу збережено */}
                 <div className={`${T.card} overflow-hidden`}>
-                    <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                        <h3 className="text-[14px] font-bold text-slate-900 inline-flex items-center gap-2"><FaUserSlash size={11} className="text-rose-500" /> Відсутні</h3>
+                    <div className="px-3.5 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+                        <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2"><FaUserSlash size={11} className="text-rose-500" /> Відсутні</h3>
                         <span className="text-[12px] text-slate-400 tabular-nums">{off.length}</span>
                     </div>
                     {!readOnly && (
-                        <div className="p-3 space-y-2.5 border-b border-slate-100 bg-slate-50/60">
+                        <div className="p-3 space-y-2.5 border-b border-slate-200/80 bg-slate-50/60">
                             <div className="grid grid-cols-2 gap-1.5">
                                 {MARKABLE.map(k => [k, ABSENCE[k]]).map(([k, l]) => (
                                     <button key={k} type="button" onClick={() => setAbsent(a => ({ ...a, status: k }))}
                                         className={`h-9 rounded-lg border text-[12.5px] font-semibold first-letter:uppercase transition-colors
-                                            ${absent.status === k ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-rose-300'}`}>
+                                            ${absent.status === k ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-white border-slate-200 text-slate-600 hover:border-rose-300'}`}>
                                         {l}
                                     </button>
                                 ))}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
                                 <button type="button" onClick={() => setAbsent(a => ({ ...a, until: '' }))}
-                                    className={`h-9 px-3 rounded-lg border font-semibold ${!absent.until ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
+                                    className={`h-9 px-3 rounded-lg border font-semibold ${!absent.until ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'}`}>
                                     Лише {dayWord(date)}
                                 </button>
-                                <label className={`h-9 pl-3 pr-1 rounded-lg border inline-flex items-center gap-1.5 font-semibold ${absent.until ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
+                                <label className={`h-9 pl-3 pr-1 rounded-lg border inline-flex items-center gap-1.5 font-semibold ${absent.until ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'}`}>
                                     до
                                     <input type="date" min={shiftDay(date, 1)} value={absent.until} aria-label="Останній день відсутності"
                                         onChange={e => setAbsent(a => ({ ...a, until: e.target.value }))}
@@ -986,7 +1014,7 @@ export default function DayPlanner({ date, me, canManage, canEditPast, onSaved }
                                 placeholder={`Кому ${ABSENCE_WHAT[absent.status]}…`} searchPlaceholder="Ім'я…" icon={FaUserSlash} />
                         </div>
                     )}
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {off.map(e => (
                             <li key={e.id} className="px-3.5 py-2 flex items-center gap-2">
                                 <span className="text-[13px] font-semibold text-slate-800 flex-1 min-w-0 break-words">{e.name}</span>

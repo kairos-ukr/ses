@@ -9,7 +9,7 @@
 
 import React, { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { FaHourglassHalf, FaBan, FaLock, FaExclamationTriangle, FaSyncAlt, FaSignOutAlt } from 'react-icons/fa';
+import { FaHourglassHalf, FaBan, FaLock, FaExclamationTriangle, FaSyncAlt, FaSignOutAlt } from './ui/icons';
 
 import { useAuth } from './AuthProvider';
 import { Btn, Spinner } from './ui';
@@ -18,7 +18,7 @@ import { homePath, hasCrm } from './navigation';
 import logo from './logoCore1.webp';
 
 const FullScreen = ({ children }) => (
-    <div className="min-h-[100dvh] w-full bg-slate-100 flex items-center justify-center p-4">
+    <div className="min-h-[100dvh] w-full app-bg flex items-center justify-center p-4">
         {children}
     </div>
 );
@@ -102,7 +102,7 @@ function AccessWaiting() {
 
     return (
         <FullScreen>
-            <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 flex flex-col gap-5">
+            <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-lg p-6 sm:p-8 flex flex-col gap-5">
                 <img src={logo} alt="K-Core" className="h-9 w-auto object-contain self-start" />
 
                 <div className="flex items-start gap-3.5">
@@ -110,7 +110,7 @@ function AccessWaiting() {
                         <screen.Icon size={18} />
                     </span>
                     <div>
-                        <h1 className="text-lg font-bold text-slate-900 leading-snug">{screen.title}</h1>
+                        <h1 className="text-[20px] font-bold tracking-[-0.02em] text-slate-900 leading-snug">{screen.title}</h1>
                         {name && access === 'pending' && (
                             <p className="text-[14px] text-slate-600 mt-0.5">Вітаємо, {name}!</p>
                         )}

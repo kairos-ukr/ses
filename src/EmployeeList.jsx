@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "./AuthProvider";
-import { useToast, Tip } from "./ui";
+import { T, pill, Btn, Segmented, useToast, Tip } from "./ui";
+import { Portrait } from "./ui/frame";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FaSearch, FaPlus, FaPhone, FaBirthdayCake, FaUserTie, FaHardHat, FaUser, FaTimes,
   FaSave, FaTags, FaEyeSlash, FaEye, FaUserClock, FaTelegramPlane, FaBell, FaThLarge, FaList, FaCar, FaShuttleVan,
-} from "react-icons/fa";
+} from "./ui/icons";
 import { supabase } from "./supabaseClient";
 import { hasTelegramIds, hasNotificationSubscriptions, hasLeadTaking } from "./utils/features";
 
@@ -40,15 +41,6 @@ const formatDateToYYYYMMDD = (date) => {
 
 // --- COMPONENTS ---
 
-const DEPT_ACCENT = (deps) => {
-    if (!deps || deps.length === 0) return "border-l-slate-300";
-    if (deps.includes("Офіс")) return "border-l-violet-500";
-    if (deps.includes("Монтаж")) return "border-l-indigo-500";
-    if (deps.includes("Водії")) return "border-l-orange-500";
-    if (deps.includes("Проектування")) return "border-l-teal-500";
-    return "border-l-sky-500";
-};
-
 const ABSENCE = { OFF: "Вихідний", VACATION: "Відпустка", SICK_LEAVE: "Лікарняний" };
 
 /** Своє авто / в ремонті і сьогоднішня поїздка — з розділу «Транспорт» */
@@ -67,9 +59,10 @@ const CarBadges = ({ car, trip, km }) => (
 
 /** Де людина сьогодні: відсутня / на об'єкті / вільна */
 const TodayBadge = ({ today }) => {
-    if (today?.absence) return <span className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-rose-50 text-rose-700 border border-rose-100 text-[11.5px] font-semibold">{ABSENCE[today.absence] || today.absence}</span>;
-    if (today?.work) return <span className="inline-flex items-start gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-100 text-[11.5px] font-semibold leading-snug break-words"><FaHardHat size={10} className="mt-0.5 flex-shrink-0" /> {today.work}</span>;
-    return <span className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100 text-[11.5px] font-semibold">Вільний сьогодні</span>;
+    const chip = 'inline-flex items-start gap-1.5 px-2 py-1 rounded-md text-[12.5px] font-medium leading-snug break-words self-start';
+    if (today?.absence) return <span className={`${chip} bg-rose-50 text-rose-700`}>{ABSENCE[today.absence] || today.absence}</span>;
+    if (today?.work) return <span className={`${chip} bg-indigo-50 text-indigo-700`}><FaHardHat size={11} className="mt-0.5 flex-shrink-0" /> {today.work}</span>;
+    return <span className={`${chip} bg-emerald-50 text-emerald-700`}>Вільний сьогодні</span>;
 };
 
 // 1. КАРТКА ПРАЦІВНИКА — повне ім'я, без скорочень до літер
@@ -82,30 +75,31 @@ const EmployeeCard = ({ employee, today, hasTelegram, car, trip, km, onClick }) 
     return (
         <div
             onClick={() => onClick(employee)}
-            className={`bg-white rounded-xl border border-l-4 ${DEPT_ACCENT(deps)} p-3.5 cursor-pointer transition-shadow hover:shadow-md flex flex-col gap-2 ${isHidden ? 'border-dashed opacity-70' : 'border-slate-200'}`}
+            className={`group bg-white rounded-xl border shadow-sm p-4 cursor-pointer transition-[box-shadow,border-color] hover:shadow-md hover:border-indigo-200 flex flex-col gap-3 ${isHidden ? 'border-dashed border-slate-300 opacity-70' : 'border-slate-200'}`}
         >
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <div className="text-[15px] font-bold text-slate-900 leading-snug break-words">{employee.name}</div>
+            <div className="flex items-start gap-3">
+                <Portrait name={employee.name} className="w-10 h-10 text-[13px]" />
+                <div className="min-w-0 flex-1">
+                    <div className="text-[15px] font-semibold text-slate-900 leading-snug break-words group-hover:text-indigo-700">{employee.name}</div>
                     <div className="text-[12.5px] text-slate-500 leading-snug">
                         {employee.position || 'Посада не вказана'}
-                        {deps.length > 0 && <span className="text-slate-400"> · {deps.join(', ')}</span>}
+                        {deps.length > 0 && <> · {deps.join(', ')}</>}
                     </div>
                 </div>
-                <span className="text-[11px] text-slate-400 font-mono flex-shrink-0">#{employee.custom_id}</span>
+                <span className="text-[12px] text-slate-400 tabular-nums flex-shrink-0">#{employee.custom_id}</span>
             </div>
 
             <TodayBadge today={today} />
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+            <div className="mt-auto pt-3 border-t border-slate-200/70 flex flex-wrap items-center gap-1.5 text-[12px]">
                 {employee.phone && (
                     <a href={`tel:${employee.phone}`} onClick={e => e.stopPropagation()}
-                        className="h-7 px-2 rounded-lg bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-200">
-                        <FaPhone size={9} /> {employee.phone}
+                        className="min-h-[28px] text-[13px] text-slate-700 font-medium tabular-nums inline-flex items-center gap-1.5 hover:text-indigo-700 mr-1.5">
+                        <FaPhone size={11} className="text-slate-400" /> {employee.phone}
                     </a>
                 )}
                 {hasTelegram && <span className="h-7 px-2 rounded-lg bg-sky-50 text-sky-700 inline-flex items-center gap-1 font-semibold"><FaTelegramPlane size={10} /> бот</span>}
-                {age !== null && <span className="h-7 px-2 rounded-lg bg-slate-50 text-slate-500 inline-flex items-center gap-1"><FaBirthdayCake size={10} className="text-pink-400" /> {age} р.</span>}
+                {age !== null && <span className="h-7 px-2 rounded-lg bg-slate-50 text-slate-500 inline-flex items-center gap-1"><FaBirthdayCake size={11} className="text-slate-400" /> {age} р.</span>}
                 {isTemporary && <span className="h-7 px-2 rounded-lg bg-amber-50 text-amber-700 inline-flex items-center gap-1 font-semibold"><FaUserClock size={10} /> тимчасовий</span>}
                 {isHidden && <span className="h-7 px-2 rounded-lg bg-slate-100 text-slate-500 inline-flex items-center gap-1 font-semibold"><FaEyeSlash size={10} /> прихований</span>}
                 <CarBadges car={car} trip={trip} km={km} />
@@ -209,7 +203,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSave, telegramReady = fals
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm p-0 sm:p-6" onClick={onClose}>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#16244266] backdrop-blur-[3px] p-0 sm:p-6" onClick={onClose}>
             <motion.div 
                 initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "tween", ease: "easeOut", duration: 0.25 }}
                 className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[90vh]"
@@ -314,7 +308,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSave, telegramReady = fals
                     )}
 
                     {/* Робота */}
-                    <div className="p-4 bg-slate-50 rounded-xl space-y-5 border border-slate-100">
+                    <div className="p-4 bg-slate-50 rounded-xl space-y-5 border border-slate-200/80">
                         
                         <div className="space-y-2">
                             <label className="text-sm font-bold text-gray-700">Посада</label>
@@ -339,7 +333,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSave, telegramReady = fals
                                         <button
                                             key={dep}
                                             onClick={() => toggleDepartment(dep)}
-                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border transition-all ${isActive ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300'}`}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold r border transition-all ${isActive ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300'}`}
                                         >
                                             {dep}
                                         </button>
@@ -354,13 +348,13 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSave, telegramReady = fals
                             <div className="flex gap-2">
                                 <button
                                     onClick={() => setEmploymentType("staff")}
-                                    className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border transition-all ${formData.employment_type === "staff" ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300'}`}
+                                    className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold r border transition-all ${formData.employment_type === "staff" ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300'}`}
                                 >
                                     Штатний
                                 </button>
                                 <button
                                     onClick={() => setEmploymentType("temporary")}
-                                    className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border transition-all flex items-center justify-center gap-1.5 ${formData.employment_type === "temporary" ? 'bg-amber-500 text-white border-amber-500 shadow-md' : 'bg-white text-gray-500 border-gray-200 hover:border-amber-300'}`}
+                                    className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold r border transition-all flex items-center justify-center gap-1.5 ${formData.employment_type === "temporary" ? 'bg-amber-50 text-amber-700 border-amber-300' : 'bg-white text-gray-500 border-gray-200 hover:border-amber-300'}`}
                                 >
                                     <FaUserClock className="text-[11px]" /> Тимчасовий
                                 </button>
@@ -407,7 +401,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSave, telegramReady = fals
                                     className="flex-1 px-4 py-2 rounded-xl border border-gray-200 focus:border-indigo-500 outline-none bg-white text-sm"
                                     placeholder="Введіть та натисніть +"
                                 />
-                                <button onClick={addSkill} className="bg-indigo-600 text-white px-4 rounded-xl text-sm font-bold hover:bg-indigo-700 transition">
+                                <button onClick={addSkill} className="bg-indigo-600 text-white px-4 rounded-lg text-sm font-bold hover:bg-indigo-700 transition">
                                     <FaPlus />
                                 </button>
                             </div>
@@ -424,7 +418,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSave, telegramReady = fals
 
                     {/* Нотатки */}
                     <div className="pt-2">
-                        <label className="text-xs font-bold text-gray-400 uppercase mb-1 block">Додаткові нотатки</label>
+                        <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">Додаткові нотатки</label>
                         <textarea 
                             rows="2" 
                             value={formData.notes} 
@@ -437,7 +431,7 @@ const EmployeeModal = ({ isOpen, onClose, employee, onSave, telegramReady = fals
 
                 <div className="p-5 border-t border-gray-100 flex gap-3 bg-white">
                     <button onClick={onClose} className="flex-1 py-3 rounded-xl font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 transition">Скасувати</button>
-                    <button onClick={handleSave} disabled={saving} className="flex-1 py-3 rounded-xl font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition flex items-center justify-center gap-2">
+                    <button onClick={handleSave} disabled={saving} className="flex-1 py-3 rounded-xl font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg transition flex items-center justify-center gap-2">
                         {saving ? "Збереження..." : <><FaSave /> Зберегти</>}
                     </button>
                 </div>
@@ -674,52 +668,39 @@ export default function EmployeeList() {
     }, [employees, timeOffEntries, todayWork]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
-        <div className="min-h-full bg-slate-50 pb-24 lg:pb-8">
-            <div className="max-w-[1500px] mx-auto p-3 sm:p-5 space-y-3">
+        <div className="min-h-full pb-24 lg:pb-8">
+            <div className="max-w-[1500px] p-3 sm:px-7 sm:pt-1 space-y-4">
                 {/* Заголовок і підсумок дня */}
-                <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight mr-auto">Команда</h1>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-                        <span className="h-8 px-3 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-800 font-semibold inline-flex items-center gap-1.5"><FaHardHat size={11} /> на об'єктах {summary.atWork}</span>
-                        <span className="h-8 px-3 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-800 font-semibold inline-flex items-center">вільні {summary.free}</span>
-                        <span className="h-8 px-3 rounded-lg bg-rose-50 border border-rose-100 text-rose-700 font-semibold inline-flex items-center">відсутні {summary.absent}</span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                    <Segmented value={activeTab} onChange={setActiveTab} className="max-w-full"
+                        options={tabs.map(t => ({ value: t.id, label: <>{t.label} <span className="ml-0.5 text-[12px] font-medium text-slate-500 tabular-nums">{deptCount(t.id)}</span></> }))} />
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-600 mr-auto">
+                        <span className="inline-flex items-center gap-2"><i aria-hidden="true" className="w-2 h-2 rounded-full bg-indigo-500" />на об'єктах <b className="font-semibold text-slate-800 tabular-nums">{summary.atWork}</b></span>
+                        <span className="inline-flex items-center gap-2"><i aria-hidden="true" className="w-2 h-2 rounded-full bg-emerald-500" />вільні <b className="font-semibold text-slate-800 tabular-nums">{summary.free}</b></span>
+                        <span className="inline-flex items-center gap-2"><i aria-hidden="true" className="w-2 h-2 rounded-full bg-rose-500" />відсутні <b className="font-semibold text-slate-800 tabular-nums">{summary.absent}</b></span>
                     </div>
-                    {canAddEmp && <button onClick={openAddModal}
-                        className="hidden sm:inline-flex h-9 px-3.5 rounded-lg bg-indigo-600 text-white text-[13px] font-bold items-center gap-2 hover:bg-indigo-700">
-                        <FaPlus size={11} /> Додати
-                    </button>}
+                    {canAddEmp && <Btn variant="accent" icon={FaPlus} onClick={openAddModal} className="!hidden sm:!inline-flex">Додати працівника</Btn>}
                 </div>
 
-                {/* Панель: відділ, пошук, вигляд */}
-                <div className="bg-white rounded-xl border border-slate-200 p-2 flex flex-wrap items-center gap-2">
-                    <div className="inline-flex bg-slate-100 rounded-lg p-0.5 border border-slate-200">
-                        {tabs.map(tab => (
-                            <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
-                                className={`h-8 px-3 rounded-md text-[12.5px] font-bold inline-flex items-center gap-1.5 ${activeTab === tab.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
-                                {tab.label}<span className="text-[11px] font-semibold text-slate-400 tabular-nums">{deptCount(tab.id)}</span>
-                            </button>
-                        ))}
-                    </div>
-                    <div className="relative flex-1 min-w-[180px]">
+                {/* Пошук і вигляд */}
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative w-full sm:w-auto sm:flex-1 min-w-[180px]">
                         <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
-                        <input type="text" placeholder="Ім'я, телефон, посада або ID" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full h-9 pl-8 pr-8 rounded-lg border border-slate-200 bg-white text-[13px] outline-none focus:border-indigo-400" />
+                        <input type="text" placeholder="Ім'я, телефон, посада, ID" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                            className={`${T.input} !pl-9 !pr-9`} />
                         {searchTerm && (
                             <button onClick={() => setSearchTerm("")} aria-label="Очистити" className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center text-slate-400 hover:text-slate-700"><FaTimes size={11} /></button>
                         )}
                     </div>
                     {hiddenCount > 0 && (
-                        <button onClick={() => setShowHidden(v => !v)}
-                            className={`h-9 px-3 rounded-lg border text-[12.5px] font-semibold inline-flex items-center gap-1.5 ${showHidden ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
+                        <button type="button" aria-pressed={showHidden} onClick={() => setShowHidden(v => !v)} className={`${pill(showHidden, 'h-10 px-3 text-[13px]')} inline-flex items-center gap-1.5`}>
                             {showHidden ? <FaEye size={11} /> : <FaEyeSlash size={11} />} Приховані {hiddenCount}
                         </button>
                     )}
-                    <div className="inline-flex bg-slate-100 rounded-lg p-0.5 border border-slate-200">
-                        <button type="button" onClick={() => setViewMode('cards')} aria-label="Картками"
-                            className={`w-8 h-8 rounded-md flex items-center justify-center ${view === 'cards' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}><FaThLarge size={12} /></button>
-                        <button type="button" onClick={() => setViewMode('table')} aria-label="Таблицею"
-                            className={`w-8 h-8 rounded-md flex items-center justify-center ${view === 'table' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}><FaList size={12} /></button>
-                    </div>
+                    <Segmented value={view} onChange={setViewMode} options={[
+                        { value: 'cards', label: <span className="inline-flex" title="Картками"><FaThLarge size={13} /><span className="sr-only">Картками</span></span> },
+                        { value: 'table', label: <span className="inline-flex" title="Таблицею"><FaList size={13} /><span className="sr-only">Таблицею</span></span> },
+                    ]} />
                 </div>
 
                 {loading ? (
@@ -736,10 +717,10 @@ export default function EmployeeList() {
                         ))}
                     </div>
                 ) : (
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+                    <div className={`${T.card} overflow-x-auto`}>
                         <table className="w-full min-w-[820px] text-left">
                             <thead>
-                                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                                <tr className="border-b border-slate-200 bg-[#f9faff] text-[12.5px] text-slate-500 [&>th]:font-medium [&>th]:px-4 [&>th]:py-2.5">
                                     <th className="px-3 py-2">Працівник</th>
                                     <th className="px-3 py-2">Відділ</th>
                                     <th className="px-3 py-2">Телефон</th>
@@ -748,11 +729,11 @@ export default function EmployeeList() {
                                     <th className="px-3 py-2">Оформлення</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-200/70">
                                 {filteredEmployees.map(emp => (
                                     <tr key={emp.id} onClick={() => openEditModal(emp)} className={`cursor-pointer hover:bg-indigo-50/40 ${emp.hidden_from_list ? 'opacity-60' : ''}`}>
                                         <td className="px-3 py-2">
-                                            <div className="text-[13.5px] font-semibold text-slate-900">{emp.name} <span className="text-[11px] font-mono text-slate-400">#{emp.custom_id}</span></div>
+                                            <div className="text-[13.5px] font-semibold text-slate-900">{emp.name} <span className="text-[11px] tabular-nums text-slate-400">#{emp.custom_id}</span></div>
                                             <div className="text-[12px] text-slate-500">{emp.position || '—'}</div>
                                         </td>
                                         <td className="px-3 py-2 text-[12.5px] text-slate-600">{(emp.department || []).join(', ') || '—'}</td>
@@ -776,7 +757,7 @@ export default function EmployeeList() {
                 <button
                     onClick={openAddModal}
                     aria-label="Додати працівника"
-                    className="sm:hidden fixed bottom-20 right-4 w-14 h-14 bg-indigo-600 text-white rounded-full shadow-xl flex items-center justify-center active:scale-90 transition-all z-40"
+                    className="sm:hidden fixed bottom-20 right-4 w-14 h-14 bg-indigo-600 text-white rounded-full shadow-xl flex items-center justify-center transition-all z-40"
                 >
                     <FaPlus size={22} />
                 </button>

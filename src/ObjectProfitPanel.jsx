@@ -6,12 +6,14 @@
 //  v_object_profit / v_object_materials_cost / v_object_labour_cost
 //  (db/2026-10_object_profit.sql).
 //
-//  Ціни закупівлі й денні ставки, яких бракує, вводяться прямо тут:
-//  інакше прибуток вийде завищеним, і панель про це попереджає.
+//  Ціни закупівлі, яких бракує, вводяться прямо тут, ставки — у
+//  «Працівники → Ставки» (кожен день рахується за ставкою того дня).
+//  Без них прибуток вийде завищеним, і панель про це попереджає.
 // =====================================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { FaPlus, FaTrash, FaExclamationTriangle, FaCheck, FaPen } from 'react-icons/fa';
+import { Link } from 'react-router-dom';
+import { FaPlus, FaTrash, FaExclamationTriangle, FaCheck, FaPen } from './ui/icons';
 
 import { supabase } from './supabaseClient';
 import { T, Btn, IconBtn, Tip, Skeleton, useToast, useConfirm, humanError, num } from './ui';
@@ -62,7 +64,9 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
     const toast = useToast();
     const confirm = useConfirm();
     // Доступи → «Собівартість і прибуток»: змінювати ціни, ставки, витрати, курс
-    const canEditProfit = useAuth().can('profit', 'edit');
+    const auth = useAuth();
+    const canEditProfit = auth.can('profit', 'edit');
+    const canSetRates = auth.can('payroll', 'edit') || auth.can('payroll', 'add');
 
     const [loading, setLoading] = useState(true);
     const [profit, setProfit] = useState(null);
@@ -83,7 +87,7 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
         setProfit(p.data);
         // Без ціни — зверху, далі найдорожчі
         setMaterials((m.data || []).sort((a, b) => (a.cost_price == null ? -1 : 0) - (b.cost_price == null ? -1 : 0) || (Number(b.amount_uah) || 0) - (Number(a.amount_uah) || 0)));
-        setLabour((l.data || []).sort((a, b) => b.days - a.days));
+        setLabour((l.data || []).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'uk') || (Number(a.day_rate) || 0) - (Number(b.day_rate) || 0)));
         setExpenses(x.data || []);
         setLoading(false);
     }, [installationId, toast]);
@@ -94,13 +98,6 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
         const { error } = await supabase.from('nomenclature')
             .update({ cost_price: price, cost_currency: currency, cost_price_updated_at: new Date().toISOString() })
             .eq('id', nomId);
-        if (error) { toast(humanError(error), 'error'); return false; }
-        load();
-        return true;
-    };
-
-    const saveRate = async (empCustomId, rate) => {
-        const { error } = await supabase.from('employees').update({ day_rate: rate }).eq('custom_id', empCustomId);
         if (error) { toast(humanError(error), 'error'); return false; }
         load();
         return true;
@@ -171,7 +168,7 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
                     <span>
                         Прибуток завищений: {p.materials_missing > 0 && <b>{p.materials_missing} позицій без ціни закупівлі</b>}
                         {p.materials_missing > 0 && p.labour_missing > 0 && ', '}
-                        {p.labour_missing > 0 && <b>{p.labour_missing} працівників без ставки</b>}. Вкажіть їх нижче — ціна позиції запам'ятається для всіх об'єктів.
+                        {p.labour_missing > 0 && <b>{p.labour_missing} працівників без ставки</b>}. {p.materials_missing > 0 && 'Ціну вкажіть нижче, вона запам\'ятається для всіх об\'єктів.'}
                     </span>
                 </div>
             )}
@@ -197,8 +194,8 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4 items-start">
                 {/* Матеріали */}
                 <div className={T.card}>
-                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                        <h3 className="text-[15px] font-bold text-slate-900">Матеріали зі складу</h3>
+                    <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+                        <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900">Матеріали зі складу</h3>
                         <span className="text-[13px] font-bold tabular-nums text-slate-900">{uah(p.materials_uah)}</span>
                     </div>
                     {materials.length === 0 ? (
@@ -206,7 +203,7 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
                     ) : (
                         <>
                         {/* Телефон: назва повністю, під нею кількість, ціна і сума */}
-                        <ul className="md:hidden divide-y divide-slate-100">
+                        <ul className="md:hidden divide-y divide-slate-200/70">
                             {materials.map(m => (
                                 <li key={m.nomenclature_id} className={`px-4 py-2.5 ${m.cost_price == null ? 'bg-amber-50/40' : ''}`}>
                                     <div className="text-[13.5px] font-medium text-slate-800 leading-snug break-words">
@@ -231,7 +228,7 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
                                         <th className={`${T.th} text-right`}>Сума, ₴</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-200/70">
                                     {materials.map(m => (
                                         <tr key={m.nomenclature_id} className={m.cost_price == null ? 'bg-amber-50/40' : ''}>
                                             <td className={`${T.td} max-w-[280px]`}><div className="truncate" title={m.name}>{m.brand && !m.name.startsWith(m.brand) ? `${m.brand} ` : ''}{m.name}</div></td>
@@ -253,36 +250,37 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
                 <div className="space-y-4">
                     {/* Роботи */}
                     <div className={T.card}>
-                        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                            <h3 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-1.5">
+                        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+                            <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-1.5">
                                 Роботи бригади
-                                <Tip text="Людино-дні з обліку робочих днів на об'єкті × денна ставка працівника. Ставку видно лише в цій вкладці." />
+                                <Tip text="Дні людини на об'єкті × ставка, що діяла того дня. Якщо ставку за цей час підняли, у людини два рядки." />
                             </h3>
                             <span className="text-[13px] font-bold tabular-nums text-slate-900">{uah(p.labour_uah)}</span>
                         </div>
                         {labour.length === 0 ? (
                             <p className="px-4 py-5 text-center text-[13px] text-slate-400">Робочих днів на об'єкті не записано</p>
                         ) : (
-                            <ul className="divide-y divide-slate-100">
+                            <ul className="divide-y divide-slate-200/70">
                                 {labour.map(w => (
-                                    <li key={w.employee_custom_id} className={`px-4 py-2.5 flex items-center gap-3 text-[13px] ${w.day_rate == null ? 'bg-amber-50/40' : ''}`}>
+                                    <li key={`${w.employee_custom_id}-${w.day_rate}`} className={`px-4 py-2.5 flex items-center gap-3 text-[13px] ${w.day_rate == null ? 'bg-amber-50/40' : ''}`}>
                                         <span className="flex-1 min-w-0 truncate font-medium text-slate-800">{w.name || `#${w.employee_custom_id}`}</span>
-                                        <span className="text-slate-500 tabular-nums whitespace-nowrap">{w.days} дн ×</span>
-                                        <InlinePrice readOnly={!canEditProfit} value={w.day_rate} currency="UAH" onSave={v => saveRate(w.employee_custom_id, v)} placeholder="ставка" />
+                                        <span className="text-slate-500 tabular-nums whitespace-nowrap">{w.days} дн{w.day_rate != null && ' ×'}</span>
+                                        <span className={`tabular-nums whitespace-nowrap ${w.day_rate == null ? 'text-amber-800' : 'text-slate-700'}`}>{w.day_rate == null ? 'без ставки' : formatMoney(w.day_rate, 'UAH')}</span>
                                         <span className="w-20 text-right font-semibold tabular-nums">{w.amount_uah != null ? uah(w.amount_uah) : '—'}</span>
                                     </li>
                                 ))}
                             </ul>
                         )}
+                        {p.labour_missing > 0 && canSetRates && <Link to="/employees?tab=rates" className="px-4 min-h-[40px] border-t border-slate-200/80 flex items-center text-[13px] font-semibold text-indigo-700 hover:underline">Внести ставки</Link>}
                     </div>
 
                     {/* Інші витрати */}
                     <div className={T.card}>
-                        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                            <h3 className="text-[15px] font-bold text-slate-900">Інші витрати</h3>
+                        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+                            <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900">Інші витрати</h3>
                             <span className="text-[13px] font-bold tabular-nums text-slate-900">{uah(p.expenses_uah)}</span>
                         </div>
-                        <ul className="divide-y divide-slate-100">
+                        <ul className="divide-y divide-slate-200/70">
                             {expenses.map(e => (
                                 <li key={e.id} className="px-4 py-2.5 flex items-center gap-3 text-[13px]">
                                     <div className="flex-1 min-w-0">
@@ -294,7 +292,7 @@ export default function ObjectProfitPanel({ installationId, employeeId }) {
                                 </li>
                             ))}
                         </ul>
-                        <div className={`p-3 border-t border-slate-100 ${canEditProfit ? '' : 'hidden'}`}>
+                        <div className={`p-3 border-t border-slate-200/80 ${canEditProfit ? '' : 'hidden'}`}>
                             {expDraft ? (
                                 <div className="space-y-2">
                                     <input autoFocus className={`${T.input} h-9`} value={expDraft.title} placeholder="Що це: транспорт, підрядник, оренда…"

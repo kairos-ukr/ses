@@ -8,11 +8,11 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaHistory, FaArrowRight, FaUserTie } from 'react-icons/fa';
+import { FaHistory, FaArrowRight, FaUserTie } from './ui/icons';
 
 import Layout from './Layout';
 import { supabase } from './supabaseClient';
-import { T, Btn, SearchInput, Skeleton, EmptyState, useToast, humanError } from './ui';
+import { Dots, T, Btn, SearchInput, Skeleton, EmptyState, useToast, humanError } from './ui';
 import { TABLE_LABELS, describeChange } from './domain/changes';
 import { useAuth } from './AuthProvider';
 
@@ -122,9 +122,9 @@ export default function ChangeLogPage() {
 
     return (
         <Layout>
-            <div className="max-w-[1100px] mx-auto p-3 sm:p-6 space-y-4 text-slate-800">
+            <div className="max-w-[1100px] mx-auto p-3 sm:px-7 sm:py-6 space-y-4 text-slate-800">
                 <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight mr-auto">Журнал змін</h1>
+                    <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em] mr-auto">Журнал змін</h1>
                     <SearchInput value={search} onChange={setSearch} placeholder="Номер обʼєкта, людина, поле…" className="w-full sm:w-72 order-last sm:order-none" />
                 </div>
 
@@ -132,7 +132,7 @@ export default function ChangeLogPage() {
                     {groups.map(g => (
                         <button key={g.key} type="button" onClick={() => setGroup(g.key)}
                             className={`flex-shrink-0 h-8 px-3 rounded-full border text-[12.5px] font-semibold transition-colors
-                                ${group === g.key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
+                                ${group === g.key ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
                             {g.label}
                         </button>
                     ))}
@@ -146,8 +146,8 @@ export default function ChangeLogPage() {
                         <div>
                             {days.map(day => (
                                 <div key={day.key}>
-                                    <div className="px-4 py-2 bg-slate-50 border-y border-slate-100 text-[12.5px] font-semibold text-slate-500 first-letter:uppercase sticky top-0">{day.label}</div>
-                                    <ul className="divide-y divide-slate-100">
+                                    <div className="px-4 py-2 bg-slate-50 border-y border-slate-200/80 text-[12.5px] font-semibold text-slate-500 first-letter:uppercase sticky top-0">{day.label}</div>
+                                    <ul className="divide-y divide-slate-200/70">
                                         {day.items.map(({ r, d }) => (
                                             <li key={r.id} className="px-4 py-3 flex gap-3">
                                                 <span className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center text-[11px] font-bold flex-shrink-0">
@@ -159,8 +159,7 @@ export default function ChangeLogPage() {
                                                             <b className="text-slate-900">{r.actor_name || 'Система'}</b> {d.verb} {d.subject}
                                                         </span>
                                                         <span className="text-[11.5px] text-slate-400 tabular-nums ml-auto">
-                                                            {new Date(r.created_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}
-                                                            {' · '}{TABLE_LABELS[r.table_name] || r.table_name}
+                                                            <Dots items={[new Date(r.created_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }), TABLE_LABELS[r.table_name] || r.table_name]} />
                                                         </span>
                                                     </div>
                                                     <ul className="mt-0.5 text-[12.5px] text-slate-600 space-y-0.5">
@@ -180,7 +179,7 @@ export default function ChangeLogPage() {
                                 </div>
                             ))}
                             {more && (
-                                <div className="p-3 text-center border-t border-slate-100">
+                                <div className="p-3 text-center border-t border-slate-200/80">
                                     <Btn variant="soft" onClick={() => load(rows.length)} disabled={loading}>Показати ще</Btn>
                                 </div>
                             )}

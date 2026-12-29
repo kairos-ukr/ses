@@ -21,7 +21,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import {
     FaChevronLeft, FaChevronRight, FaTimes, FaExternalLinkAlt, FaSearchPlus, FaSearchMinus, FaFileAlt,
-} from 'react-icons/fa';
+} from './icons';
 
 /** Ідентифікатор файлу Диска з посилання (/d/<id>/ або ?id=<id>) */
 export const driveFileId = (url) =>

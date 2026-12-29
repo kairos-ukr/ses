@@ -44,7 +44,7 @@ export const DIMENSIONS = [
     {
         key: 'manager', label: 'Відповідальні', one: 'Відповідальний',
         group: (o) => (o.responsible_emp_id != null ? String(o.responsible_emp_id) : NONE),
-        name: (k, ctx) => (k === NONE ? 'Не призначено' : ctx.empName(k) || `#${k}`),
+        name: (k, ctx) => (k === NONE ? 'Не\u00a0призначено' : ctx.empName(k) || `#${k}`),
     },
     {
         key: 'oblast', label: 'Області', one: 'Область',

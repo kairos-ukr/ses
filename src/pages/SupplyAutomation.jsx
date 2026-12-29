@@ -11,7 +11,7 @@
 // =====================================================================
 
 import React, { useEffect, useState } from 'react';
-import { FaBell, FaShoppingCart, FaRobot } from 'react-icons/fa';
+import { FaBell, FaShoppingCart, FaRobot } from '../ui/icons';
 import { useAuth } from '../AuthProvider';
 import { T, Skeleton, Switch, useToast, humanError } from '../ui';
 import { loadSupplyAutomation, saveSetting } from '../utils/settings';
@@ -47,7 +47,7 @@ export default function SupplyAutomation({ onChanged, bare = false }) {
     };
 
     const body = !cfg ? <Skeleton rows={2} /> : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-slate-200/70">
             {ROWS.map(r => (
                 <li key={r.key} className="px-4 py-3 flex items-start gap-3">
                     <r.icon size={13} className={`mt-1 flex-shrink-0 ${cfg[r.key] ? 'text-emerald-600' : 'text-slate-400'}`} />
@@ -64,8 +64,8 @@ export default function SupplyAutomation({ onChanged, bare = false }) {
     if (bare) return body;
     return (
         <div className={`${T.card} overflow-hidden`}>
-            <div className="px-4 py-3 border-b border-slate-100">
-                <h2 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2">
+            <div className="px-5 py-3.5 border-b border-slate-200/80">
+                <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2">
                     <FaRobot size={13} className="text-indigo-500" /> Забезпечення: що система робить сама
                 </h2>
             </div>

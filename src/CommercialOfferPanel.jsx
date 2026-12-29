@@ -19,10 +19,10 @@ import {
     FaFileInvoiceDollar, FaCheck, FaExclamationTriangle, FaPlus, FaTrash,
     FaExternalLinkAlt, FaChevronDown, FaSpinner, FaArrowRight, FaHistory,
     FaBoxes, FaSyncAlt,
-} from 'react-icons/fa';
+} from './ui/icons';
 
 import { supabase } from './supabaseClient';
-import { T, TONE, Btn, IconBtn, Chip, Tip, useToast, humanError, num } from './ui';
+import { Dots, T, TONE, Btn, IconBtn, Chip, Tip, useToast, humanError, num } from './ui';
 import { CATEGORIES, categoryLabel } from './utils/kpParser';
 import { loadCurrentOffer, loadOfferVersions } from './utils/commercialOffer';
 import {
@@ -394,7 +394,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
 
             {/* ШАПКА */}
             <div className={T.card}>
-                <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                <div className="px-5 py-3.5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
                     <div className="flex items-center gap-2 min-w-0">
                         <FaFileInvoiceDollar className="text-indigo-500 flex-shrink-0" />
                         <span className={T.h2}>Комерційна пропозиція</span>
@@ -418,7 +418,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                                         </option>
                                     ))}
                                 </select>
-                                <FaChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none" />
+                                <FaChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[12px] pointer-events-none" />
                             </div>
                         )}
                         {offer.source_file_url && (
@@ -481,7 +481,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                             ) : (
                                 <div className={`${T.num} text-[15px]`}>
                                     {head[f.key] != null ? num(head[f.key]) : '—'}
-                                    <span className="text-[10px] font-bold text-slate-400 ml-1">{f.unit}</span>
+                                    <span className="text-[12px] font-bold text-slate-400 ml-1">{f.unit}</span>
                                 </div>
                             )}
                         </div>
@@ -490,21 +490,20 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                         <div className={`${T.label} mb-1`}>Ціна за кВт</div>
                         <div className={`${T.num} text-[15px]`}>
                             {pricePerKw != null ? num(pricePerKw) : '—'}
-                            <span className="text-[10px] font-bold text-slate-400 ml-1">{offer.currency}</span>
+                            <span className="text-[12px] font-bold text-slate-400 ml-1">{offer.currency}</span>
                         </div>
                     </div>
                     <div className="min-w-0">
                         <div className={`${T.label} mb-1`}>Тип · монтаж</div>
-                        <div className="text-[12.5px] font-bold text-slate-700 truncate" title={head.station_type || ''}>
-                            {head.station_type || '—'}
-                            {head.mount_type ? ` · ${head.mount_type}` : ''}
+                        <div className="text-[12.5px] font-bold text-slate-700 break-words" title={head.station_type || ''}>
+                            <Dots items={[head.station_type || '—', head.mount_type]} />
                         </div>
                     </div>
                 </div>
 
                 {/* ДІЇ */}
                 {canEdit && (
-                    <div className="px-4 pb-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                    <div className="px-4 pb-4 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
                         {editable && (
                             <Btn variant="accent" icon={FaCheck} onClick={handleSave} disabled={saving || !dirty}>
                                 {saving ? 'Збереження…' : 'Зберегти зміни'}
@@ -525,7 +524,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
 
             {/* ПОЗИЦІЇ */}
             <div className={T.card}>
-                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between bg-slate-50/60">
                     <span className={T.h2}>Позиції ({rows.length})</span>
                     {editable && <Btn size="sm" icon={FaPlus} onClick={addRow}>Додати рядок</Btn>}
                 </div>
@@ -552,7 +551,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                                 </tr>
                             )}
                             {rows.map((r, i) => (
-                                <tr key={r.id ?? `new-${i}`} className="border-t border-slate-100 hover:bg-slate-50/50">
+                                <tr key={r.id ?? `new-${i}`} className="border-t border-slate-200/80 hover:bg-slate-50/50">
                                     <td className={T.td}>
                                         {editable ? (
                                             <select className={`${T.select} h-8 text-[12px]`}
@@ -646,7 +645,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
             {/* ПОТРЕБА ОБ'ЄКТА — той самий розбір, але для складу */}
             {needReady && (
             <div className={T.card}>
-                <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                <div className="px-5 py-3.5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
                     <div className="flex items-center gap-2 min-w-0">
                         <FaBoxes className="text-indigo-500 flex-shrink-0" />
                         <span className={T.h2}>Потреба об'єкта</span>
@@ -688,18 +687,18 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                                                 : src === 'manual' ? 'вручну'
                                                     : src === 'fuzzy' ? 'за схожістю' : 'точний збіг';
                                         return (
-                                            <tr key={r.id} className="border-t border-slate-100">
+                                            <tr key={r.id} className="border-t border-slate-200/80">
                                                 <td className={T.td}>
                                                     <div className="font-bold text-[12.5px] text-slate-800">
                                                         {r.category_label || categoryLabel(r.category_key)}
                                                     </div>
-                                                    <div className="text-[11.5px] text-slate-500 truncate max-w-[240px]" title={r.model || r.name || ''}>
+                                                    <div className="text-[12px] text-slate-500 break-words max-w-[240px]" title={r.model || r.name || ''}>
                                                         {r.model || r.name || '—'}
                                                     </div>
                                                 </td>
                                                 <td className={`${T.td} text-right tabular-nums`}>
                                                     {r.quantity != null ? num(r.quantity) : '—'}
-                                                    <span className="text-[10px] text-slate-400 ml-1">{r.unit || ''}</span>
+                                                    <span className="text-[12px] text-slate-400 ml-1">{r.unit || ''}</span>
                                                 </td>
                                                 <td className={T.td}>
                                                     {editable && nomCtx ? (
@@ -740,7 +739,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                                 {[...byRole.bundle, ...byRole.service].map(r => (
                                     <Chip key={r.id} tone="neutral">
                                         {r.category_label || categoryLabel(r.category_key)}
-                                        <span className="opacity-60 ml-1">· {NEED_ROLE_LABEL[needRoleOf(r.category_key)]}</span>
+                                        <span className="opacity-60 ml-1">{NEED_ROLE_LABEL[needRoleOf(r.category_key)]?.toLowerCase()}</span>
                                     </Chip>
                                 ))}
                             </div>
@@ -748,7 +747,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                     )}
 
                     {canEdit && (
-                        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+                        <div className="flex flex-wrap items-center gap-3 border-t border-slate-200/80 pt-3">
                             {/* Кнопка потрібна лише коли автоматика відступила:
                                 зазвичай потреба вже затверджена сама */}
                             {need?.need_status !== 'confirmed' && need?.need_status !== 'superseded' && (
@@ -762,9 +761,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                                 </Btn>
                             )}
                             <span className="text-[12px] text-slate-500">
-                                співставлено {mappedCount} з {byRole.equipment.length}
-                                {need?.need_status === 'confirmed' && ' · працює в забезпеченні'}
-                                {need?.need_status === 'superseded' && ' · замінена комплектацією'}
+                                <Dots items={[`співставлено ${mappedCount} з ${byRole.equipment.length}`, need?.need_status === 'confirmed' && 'працює в забезпеченні', need?.need_status === 'superseded' && 'замінена комплектацією']} />
                             </span>
                         </div>
                     )}
@@ -787,7 +784,7 @@ export default function CommercialOfferPanel({ installationId, canEdit = false, 
                         <FaChevronDown className={`text-slate-400 text-[11px] transition-transform ${showRaw ? 'rotate-180' : ''}`} />
                     </button>
                     {showRaw && (
-                        <pre className="px-4 pb-4 text-[11px] leading-relaxed font-mono text-slate-600 whitespace-pre-wrap break-words max-h-96 overflow-auto">
+                        <pre className="px-4 pb-4 text-[11px] leading-relaxed tabular-nums text-slate-600 whitespace-pre-wrap break-words max-h-96 overflow-auto">
                             {offer.raw_text}
                         </pre>
                     )}

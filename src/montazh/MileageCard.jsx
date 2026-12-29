@@ -11,10 +11,10 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaRoad } from 'react-icons/fa';
+import { FaRoad } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { useToast, humanError } from '../ui';
+import { Dots, useToast, humanError } from '../ui';
 import { isoDay, shiftDay, relDay } from './data';
 import { Card, Label, Big, Empty, Pill } from './kit';
 
@@ -111,7 +111,7 @@ export default function MileageCard({ who, canWrite }) {
                 <div className="flex flex-wrap gap-1.5 mb-2">
                     {cars.map(c => (
                         <button key={c.key} type="button" onClick={() => setCarKey(c.key)}
-                            className={`h-10 px-3 rounded-xl border-2 text-[14px] font-bold ${carKey === c.key ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                            className={`h-10 px-3 rounded-xl border text-[14px] font-bold ${carKey === c.key ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : 'bg-white border-slate-300 text-slate-800'}`}>
                             {c.label}
                         </button>
                     ))}
@@ -120,7 +120,7 @@ export default function MileageCard({ who, canWrite }) {
             <div className="flex gap-1.5 mb-2">
                 {[today, shiftDay(today, -1)].map(d => (
                     <button key={d} type="button" onClick={() => setDay(d)}
-                        className={`h-10 px-3 rounded-xl border-2 text-[14px] font-bold ${day === d ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                        className={`h-10 px-3 rounded-xl border text-[14px] font-bold ${day === d ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : 'bg-white border-slate-300 text-slate-800'}`}>
                         {relDay(d)}
                     </button>
                 ))}
@@ -129,7 +129,7 @@ export default function MileageCard({ who, canWrite }) {
                 <span className="text-[13px] font-semibold text-slate-600">Скільки км проїхали по роботі</span>
                 <input type="number" inputMode="decimal" min="0" value={km} disabled={!canWrite} onChange={e => setKm(e.target.value)}
                     placeholder="Напр. 85"
-                    className="mt-1 w-full h-12 px-3 rounded-xl border-2 border-slate-300 bg-white text-[17px] font-bold tabular-nums focus:border-slate-900 outline-none" />
+                    className="mt-1 w-full h-12 px-3 rounded-xl border border-slate-300 bg-white text-[17px] font-bold tabular-nums focus:border-indigo-500 outline-none" />
             </label>
             {existing?.request_id
                 ? <div className="mt-2 text-[13.5px] font-semibold text-slate-600">Цей день уже подано на оплату</div>
@@ -137,10 +137,9 @@ export default function MileageCard({ who, canWrite }) {
 
             {/* Накопичене — подає на оплату сама людина, коли вирішить */}
             {pending.km > 0 && (
-                <div className="mt-3 rounded-xl border-2 border-slate-200 bg-slate-50 p-3">
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <div className="text-[14.5px] text-slate-800">
-                        Не подано: <b className="tabular-nums">{kmText(pending.km)}</b>
-                        <span className="text-slate-500"> · {pending.days} {pending.days === 1 ? 'день' : 'дн.'}{rate ? ` · ≈ ${Math.round(pending.km * rate).toLocaleString('uk-UA')} ₴` : ''}</span>
+                        <Dots items={[<>Не подано: <b className="tabular-nums">{kmText(pending.km)}</b></>, <span className="text-slate-500">{pending.days} {pending.days === 1 ? 'день' : 'дн.'}</span>, rate && <span className="text-slate-500">{`≈ ${Math.round(pending.km * rate).toLocaleString('uk-UA')} ₴`}</span>]} />
                     </div>
                     {canWrite && (asking ? (
                         <div className="mt-2 grid grid-cols-2 gap-2">
@@ -156,9 +155,9 @@ export default function MileageCard({ who, canWrite }) {
             {requests.length > 0 && (
                 <ul className="mt-2.5">
                     {requests.map((q, i) => (
-                        <li key={q.id} className={`flex items-center gap-2 py-2 text-[14px] ${i ? 'border-t border-slate-100' : ''}`}>
+                        <li key={q.id} className={`flex items-center gap-2 py-2 text-[14px] ${i ? 'border-t border-slate-200/80' : ''}`}>
                             <span className="flex-1 min-w-0 break-words text-slate-700">
-                                Заявка {relDay(String(q.submitted_at).slice(0, 10)).toLowerCase()} · {kmText(q.km)}
+                                <Dots items={[`Заявка ${relDay(String(q.submitted_at).slice(0, 10)).toLowerCase()}`, kmText(q.km)]} />
                                 {q.status === 'rejected' && q.decision_note ? <span className="block text-[12.5px] text-slate-500">{q.decision_note}</span> : null}
                             </span>
                             <b className="tabular-nums text-slate-900">{Math.round(Number(q.amount)).toLocaleString('uk-UA')} ₴</b>
@@ -171,8 +170,8 @@ export default function MileageCard({ who, canWrite }) {
             {recent.length > 0 ? (
                 <ul className="mt-2.5">
                     {recent.slice(0, 5).map((r, i) => (
-                        <li key={r.id} className={`flex items-center gap-2 py-2 text-[14px] ${i ? 'border-t border-slate-100' : ''}`}>
-                            <span className="flex-1 min-w-0 break-words text-slate-700">{relDay(r.log_date)} · {r.vehicle?.name || 'своє авто'}</span>
+                        <li key={r.id} className={`flex items-center gap-2 py-2 text-[14px] ${i ? 'border-t border-slate-200/80' : ''}`}>
+                            <span className="flex-1 min-w-0 break-words text-slate-700"><Dots items={[relDay(r.log_date), r.vehicle?.name || 'своє авто']} /></span>
                             {r.work_km != null && <b className="tabular-nums text-slate-900">{kmText(r.work_km)}</b>}
                             {r.request_id && <Pill>подано</Pill>}
                         </li>

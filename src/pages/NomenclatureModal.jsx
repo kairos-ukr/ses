@@ -23,7 +23,7 @@ import {
     FaBox, FaWrench, FaConciergeBell, FaMagic, FaMicrochip,
     FaBoxOpen, FaLayerGroup, FaPlus, FaFolderOpen, FaBalanceScale,
     FaExclamationTriangle, FaArchive, FaCompressArrowsAlt, FaChartLine, FaUndo,
-} from 'react-icons/fa';
+} from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
 import { hasLotTracking, hasStockRules } from '../utils/features';
@@ -578,7 +578,7 @@ export function NomenclatureModal({ isOpen, onClose, onSuccess, onPickExisting, 
 
                             <Field label="Артикул (SKU)" required>
                                 <div className="flex gap-2">
-                                    <input className={`${T.input} font-mono`} value={form.sku} placeholder="G-123456"
+                                    <input className={`${T.input} tabular-nums`} value={form.sku} placeholder="G-123456"
                                         onChange={e => setForm(f => ({ ...f, sku: e.target.value }))} />
                                     <IconBtn variant="soft" icon={FaMagic} label="Згенерувати артикул" onClick={generateSku} />
                                 </div>
@@ -677,7 +677,7 @@ export function NomenclatureModal({ isOpen, onClose, onSuccess, onPickExisting, 
                                             className={`${T.input} pr-14 font-bold text-indigo-700`}
                                             placeholder="500" value={form.lot_default_size}
                                             onChange={e => setForm(f => ({ ...f, lot_default_size: e.target.value }))} />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 uppercase pointer-events-none">
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12.5px] font-medium text-slate-600 pointer-events-none">
                                             {unitShort}
                                         </span>
                                     </div>
@@ -710,7 +710,7 @@ export function NomenclatureModal({ isOpen, onClose, onSuccess, onPickExisting, 
                                             className={`${T.input} pr-14 font-bold tabular-nums`}
                                             placeholder={f.placeholder} value={form[f.key]}
                                             onChange={e => setForm(prev => ({ ...prev, [f.key]: e.target.value }))} />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 uppercase pointer-events-none">
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12.5px] font-medium text-slate-600 pointer-events-none">
                                             {unitShort}
                                         </span>
                                     </div>
@@ -755,7 +755,7 @@ export function NomenclatureModal({ isOpen, onClose, onSuccess, onPickExisting, 
                                             className={`${T.input} pr-14 font-bold text-indigo-700`}
                                             placeholder="100" value={form.package_multiplier}
                                             onChange={e => setForm(f => ({ ...f, package_multiplier: e.target.value }))} />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 uppercase pointer-events-none">
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12.5px] font-medium text-slate-600 pointer-events-none">
                                             {unitShort}
                                         </span>
                                     </div>

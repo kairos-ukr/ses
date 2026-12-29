@@ -11,7 +11,7 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaPlus, FaPaperPlane, FaSearch, FaTimes } from 'react-icons/fa';
+import { FaPlus, FaPaperPlane, FaSearch, FaTimes } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { Linkify, useToast, humanError } from '../ui';
@@ -84,7 +84,7 @@ export default function TasksScreen() {
                 ))}
 
                 {mode === 'mine' && doneMine.length > 0 && (<>
-                    <div className="px-1 pt-1 text-[12.5px] font-bold uppercase tracking-wide text-slate-500">Виконано за тиждень</div>
+                    <div className="px-1 pt-1 text-[13.5px] font-semibold text-slate-500">Виконано за тиждень</div>
                     {doneMine.map(t => (
                         <TaskCard key={t.custom_id} t={t} people={people} mine canWrite={canWrite} onToggle={() => toggle(t)} />
                     ))}
@@ -189,16 +189,16 @@ function NewTask({ onClose, onCreated }) {
             <Label>Що треба зробити</Label>
             <textarea value={text} onChange={e => setText(e.target.value)} rows={3} autoFocus
                 placeholder="Наприклад: сусід клієнта хоче КП на 10 кВт, тел. …"
-                className="w-full rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 py-2.5 text-[15px] resize-y" />
+                className="w-full rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 py-2.5 text-[15px] resize-y" />
 
             <div className="mt-3"><Label>Кому</Label></div>
             {to ? (
-                <div className="flex items-center gap-2 rounded-xl border-2 border-slate-900 px-3 h-12">
-                    <span className="flex-1 min-w-0 font-bold text-[15px] truncate">{to.name}</span>
+                <div className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 h-12">
+                    <span className="flex-1 min-w-0 font-semibold text-[15px] break-words">{to.name}</span>
                     <button type="button" onClick={() => setTo(null)} className="text-[13.5px] font-semibold text-slate-500 h-11 px-1">змінити</button>
                 </div>
             ) : (
-                <div className="rounded-xl border-2 border-slate-300">
+                <div className="rounded-xl border border-slate-300">
                     <label className="flex items-center gap-2 px-3 h-11 border-b border-slate-200">
                         <FaSearch size={12} className="text-slate-400" />
                         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Пошук людини" className="flex-1 min-w-0 outline-none text-[15px] bg-transparent" />
@@ -206,7 +206,7 @@ function NewTask({ onClose, onCreated }) {
                     <div className="max-h-[220px] overflow-y-auto">
                         {found.map(p => (
                             <button key={p.custom_id} type="button" onClick={() => setTo(p)}
-                                className="w-full text-left px-3 min-h-[44px] py-2 border-t border-slate-100 first:border-t-0 text-[15px]">
+                                className="w-full text-left px-3 min-h-[44px] py-2 border-t border-slate-200/80 first:border-t-0 text-[15px]">
                                 {p.name}{p.position ? <span className="text-slate-400 text-[13px]"> · {p.position}</span> : null}
                             </button>
                         ))}
@@ -218,7 +218,7 @@ function NewTask({ onClose, onCreated }) {
             {myObjects.length > 0 && (<>
                 <div className="mt-3"><Label>Об'єкт</Label></div>
                 <select value={objId} onChange={e => setObjId(e.target.value)}
-                    className="w-full h-12 rounded-xl border-2 border-slate-300 bg-white px-3 text-[15px]">
+                    className="w-full h-12 rounded-xl border border-slate-300 bg-white px-3 text-[15px]">
                     <option value="">Без об'єкта</option>
                     {myObjects.map(o => <option key={o.custom_id} value={o.custom_id}>{objectTitle(o)}</option>)}
                 </select>

@@ -14,7 +14,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaArrowRight, FaExclamationTriangle, FaSearch, FaHistory } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaArrowRight, FaExclamationTriangle, FaSearch, FaHistory } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useToast, humanError } from '../ui';
@@ -119,9 +119,9 @@ export default function ScheduleScreen() {
             right={(
                 <div className="flex gap-1.5 flex-shrink-0">
                     <button type="button" onClick={() => { setWeek(w => w - 1); setOpenDay(null); }} aria-label="Попередній тиждень" disabled={week <= -8}
-                        className="w-11 h-11 rounded-xl border-2 border-slate-300 bg-white flex items-center justify-center disabled:opacity-30"><FaChevronLeft size={14} /></button>
+                        className="w-11 h-11 rounded-xl border border-slate-300 bg-white flex items-center justify-center disabled:opacity-30"><FaChevronLeft size={14} /></button>
                     <button type="button" onClick={() => { setWeek(w => w + 1); setOpenDay(null); }} aria-label="Наступний тиждень" disabled={week >= 4}
-                        className="w-11 h-11 rounded-xl border-2 border-slate-300 bg-white flex items-center justify-center disabled:opacity-30"><FaChevronRight size={14} /></button>
+                        className="w-11 h-11 rounded-xl border border-slate-300 bg-white flex items-center justify-center disabled:opacity-30"><FaChevronRight size={14} /></button>
                 </div>
             )}>
             {loading ? <Loading /> : (
@@ -133,10 +133,10 @@ export default function ScheduleScreen() {
                         const past = d < today;
                         const isOpen = openDay === d;
                         return (
-                            <div key={d} className={i ? 'border-t border-slate-100' : ''}>
+                            <div key={d} className={i ? 'border-t border-slate-200/80' : ''}>
                                 <button type="button" onClick={() => setOpenDay(isOpen ? null : d)} aria-expanded={isOpen}
                                     className="w-full text-left grid grid-cols-[50px_minmax(0,1fr)] gap-3 py-2.5 items-center min-h-[60px]">
-                                    <span className={`rounded-xl py-1 text-center leading-tight ${isToday ? 'bg-slate-900 text-white' : off ? 'bg-rose-50 text-rose-700' : past ? 'text-slate-400' : 'text-slate-900'}`}>
+                                    <span className={`rounded-xl py-1 text-center leading-tight ${isToday ? 'bg-indigo-600 text-white' : off ? 'bg-rose-50 text-rose-700' : past ? 'text-slate-400' : 'text-slate-900'}`}>
                                         <span className="block text-[12px] font-semibold">{weekdayShort(d)}</span>
                                         <span className="block text-[18px] font-bold tabular-nums">{dayNum(d)}</span>
                                     </span>
@@ -242,8 +242,8 @@ function ObjectPicker({ date, onDone, onCancel }) {
     };
 
     return (
-        <div className="rounded-xl border-2 border-slate-900 bg-white p-2">
-            <label className="flex items-center gap-2 px-2 h-11 rounded-lg border-2 border-slate-300 focus-within:border-slate-900">
+        <div className="rounded-xl border border-slate-300 bg-white p-2">
+            <label className="flex items-center gap-2 px-2 h-11 rounded-lg border border-slate-300 focus-within:border-indigo-500">
                 <FaSearch size={13} className="text-slate-400" />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="Місто, клієнт або номер" autoFocus
                     className="flex-1 min-w-0 outline-none text-[15px] bg-transparent" />
@@ -317,8 +317,7 @@ function History() {
                             <Line key={v.key} first={i === 0}
                                 onClick={v.installationId ? () => navigate(`/m/object/${v.installationId}`) : undefined}
                                 right={offs.has(v.date) ? <Pill tone="bad">вихідний</Pill> : null}>
-                                <span className="text-slate-500 tabular-nums">{fmtDay(v.date, { weekday: 'short', day: 'numeric' })}</span>
-                                {' · '}<span className="text-slate-900 font-semibold">{visitTitle(v, objects)}</span>
+                                <span className="flex gap-2.5"><span className="w-[46px] flex-shrink-0 text-slate-500 tabular-nums">{fmtDay(v.date, { weekday: 'short', day: 'numeric' })}</span><span className="min-w-0 text-slate-900 font-semibold break-words">{visitTitle(v, objects)}</span></span>
                             </Line>
                         ))}
                     </div>

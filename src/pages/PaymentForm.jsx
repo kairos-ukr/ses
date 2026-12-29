@@ -11,7 +11,7 @@
 // =====================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { FaCheck, FaHardHat, FaUserTie } from 'react-icons/fa';
+import { FaCheck, FaHardHat, FaUserTie } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { T, Btn, Picker, Field, useToast, humanError, useAutoFocus } from '../ui';
@@ -32,7 +32,7 @@ const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() 
 const dealRate = (o) => (Number(o?.exchange_rate) > 0 ? String(Number(o.exchange_rate)) : null);
 
 const chip = (on) => `h-10 px-3 rounded-lg border text-[13px] font-semibold transition-colors ${on
-    ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`;
+    ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`;
 
 /**
  * installation — об'єкт, якщо форма в його картці ({ custom_id, name, currency });

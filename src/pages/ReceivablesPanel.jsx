@@ -9,12 +9,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaPhone, FaArrowRight, FaFileInvoiceDollar } from 'react-icons/fa';
+import { FaArrowRight, FaFileInvoiceDollar } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Chip, Tip, SearchInput, Skeleton, EmptyState, Person, useToast, humanError } from '../ui';
-import { CURRENCIES, formatMoney, getObjectStatus } from '../domain/objects';
+import { StatStrip } from '../ui/page';
+import { Dots, T, pill, Chip, SearchInput, Skeleton, EmptyState, Person, useToast, humanError } from '../ui';
+import CallLink from '../ui/CallLink';
+import { CURRENCIES, canSeeMoney, formatMoney } from '../domain/objects';
 import { getStageGroupLabel } from '../domain/stages';
 import { fetchAll } from '../utils/fetchAll';
 
@@ -39,13 +41,17 @@ const FILTERS = [
     { key: 'mine', label: 'Мої', test: (r, me) => me != null && r.responsible_emp_id === me },
 ];
 
-export default function ReceivablesPanel() {
+/** who — менеджер (custom_id), чиї борги показати; null — усі, які людині можна бачити */
+export default function ReceivablesPanel({ who = null }) {
     const navigate = useNavigate();
     const toast = useToast();
-    const { employee } = useAuth();
+    const auth = useAuth();
+    const { employee, financeAll } = auth;
     const me = employee?.custom_id ?? null;
 
-    const [rows, setRows] = useState([]);
+    const [allRows, setRows] = useState([]);
+    // Доступи → «Гроші об'єктів»: «усі» — борги компанії, «свої» — лише об'єкти, де людина менеджер
+    const rows = useMemo(() => allRows.filter(r => canSeeMoney(auth, r) && (who == null || Number(r.responsible_emp_id) === Number(who))), [allRows, auth, who]);
     const [employees, setEmployees] = useState(new Map());
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all');
@@ -86,70 +92,52 @@ export default function ReceivablesPanel() {
     const doneRows = rows.filter(r => r.status === 'completed');
     const staleRows = rows.filter(isStale);
     const kpis = [
-        { label: 'Винні всього', value: sumByCurrency(rows, 'debt'), sub: `${rows.length} об'єктів` },
+        { label: financeAll && who == null ? 'Винні всього' : financeAll ? 'Винні йому' : 'Винні по моїх', value: sumByCurrency(rows, 'debt'), sub: `${rows.length} об'єктів` },
         { label: 'Завершені з боргом', value: sumByCurrency(doneRows, 'debt'), sub: `${doneRows.length} об'єктів`, tone: doneRows.length ? 'danger' : null },
         { label: `Без оплат понад ${STALE} дн`, value: sumByCurrency(staleRows, 'debt'), sub: `${staleRows.length} об'єктів` },
     ];
 
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                {kpis.map(k => (
-                    <div key={k.label} className={`${T.card} p-2.5 sm:p-4 min-w-0 ${k.tone === 'danger' ? 'border-rose-200 bg-rose-50/40' : ''}`}>
-                        <div className={`text-[11px] sm:text-[12.5px] leading-tight font-semibold flex items-center gap-1 ${k.tone === 'danger' ? 'text-rose-700' : 'text-slate-500'}`}>
-                            {k.label}{k.hint && <Tip text={k.hint} width={300} />}
-                        </div>
-                        <div className={`mt-1 text-[15px] sm:text-[24px] leading-tight font-bold tabular-nums break-words ${k.tone === 'danger' ? 'text-rose-700' : 'text-slate-900'}`}>
-                            {loading ? '…' : k.value[0]}
-                        </div>
-                        <div className="text-[12.5px] text-slate-500 mt-0.5">
-                            {!loading && k.value.slice(1).map(v => `+ ${v} · `)}{k.sub}
-                        </div>
-                    </div>
-                ))}
-            </div>
+            <StatStrip loading={loading} items={kpis.map(k => ({ label: k.label, hint: k.hint, tone: k.tone, value: k.value[0], sub: `${k.value.slice(1).map(v => `+ ${v} · `).join('')}${k.sub}` }))} />
 
-            <div className="flex flex-col md:flex-row gap-2 md:items-center">
-                <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-                    {FILTERS.filter(f => f.key !== 'mine' || me != null).map(f => {
+            <div className="flex flex-col xl:flex-row gap-2 xl:items-center">
+                <div className="flex flex-wrap gap-1.5">
+                    {FILTERS.filter(f => f.key !== 'mine' || (me != null && financeAll && who == null)).map(f => {
                         const n = searched.filter(r => f.test(r, me)).length;
                         const on = filter === f.key;
                         return (
                             <button key={f.key} type="button" onClick={() => setFilter(f.key)}
-                                className={`flex-shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-semibold transition-colors
-                                    ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
-                                {f.label}<span className={`tabular-nums text-[11.5px] ${on ? 'text-indigo-200' : 'text-slate-400'}`}>{loading ? '' : n}</span>
+                                aria-pressed={on} className={`${pill(on)} flex-shrink-0 inline-flex items-center gap-1.5`}>
+                                {f.label}<span className={`tabular-nums text-[11.5px] ${on ? 'text-indigo-700' : 'text-slate-500'}`}>{loading ? '' : n}</span>
                             </button>
                         );
                     })}
                 </div>
-                <SearchInput value={search} onChange={setSearch} placeholder="Об'єкт, клієнт, телефон…" className="md:ml-auto md:w-72" />
+                <SearchInput value={search} onChange={setSearch} placeholder="Об'єкт, клієнт, телефон…" className="xl:ml-auto xl:w-72" />
             </div>
 
             <div className={`${T.card} overflow-hidden`}>
                 {loading ? <Skeleton rows={6} /> : visible.length === 0 ? (
                     <EmptyState icon={FaFileInvoiceDollar} title="Боргів немає" hint="За цим фільтром ніхто нічого не винен." />
                 ) : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {visible.map(r => {
                             const owner = employees.get(r.responsible_emp_id);
                             const days = daysSincePaid(r);
-                            const status = getObjectStatus(r.status);
                             return (
                                 <li key={r.installation_custom_id}
                                     onClick={() => navigate(`/project/${r.installation_custom_id}`)}
-                                    className="px-4 py-3 grid grid-cols-1 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-x-4 gap-y-1.5 items-center cursor-pointer hover:bg-slate-50">
+                                    className="group px-4 sm:px-5 py-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,.9fr)_minmax(0,.9fr)_410px] gap-x-4 gap-y-1.5 items-center cursor-pointer hover:bg-[#fafbff]">
                                     <div className="min-w-0">
-                                        <div className="text-[13.5px] font-semibold text-slate-900 sm:truncate">{r.name || r.client_company || r.client_name || `Об'єкт #${r.installation_custom_id}`}</div>
-                                        <div className="text-[12px] text-slate-500 sm:truncate">
-                                            СЕС-{r.installation_custom_id}
-                                            {r.client_name ? ` · ${r.client_name}` : ''}
-                                            {` · ${r.status === 'completed' ? status.label.toLowerCase() : getStageGroupLabel(r.workflow_stage)}`}
+                                        <div className="text-[14px] font-semibold text-slate-900 break-words group-hover:text-indigo-700">{r.name || r.client_company || r.client_name || `Об'єкт #${r.installation_custom_id}`}</div>
+                                        <div className="text-[12px] text-slate-500 break-words">
+                                            <Dots items={[`СЕС-${r.installation_custom_id}`, r.client_name, r.status !== 'completed' && getStageGroupLabel(r.workflow_stage)]} />
                                         </div>
                                     </div>
                                     <div className="tabular-nums">
-                                        <div className="text-[15px] font-bold text-rose-700">{formatMoney(r.debt, r.currency)}</div>
-                                        <div className="text-[12px] text-slate-500">з {formatMoney(r.total_cost, r.currency)} · останній платіж {fmt(r.last_paid_at)}</div>
+                                        <div className="text-[15px] font-semibold text-rose-700">{formatMoney(r.debt, r.currency)}</div>
+                                        <div className="text-[12px] text-slate-500"><Dots items={[`з ${formatMoney(r.total_cost, r.currency)}`, r.last_paid_at && `останній платіж ${fmt(r.last_paid_at)}`]} /></div>
                                     </div>
                                     <div className="min-w-0 text-[12.5px] flex items-center gap-1.5 flex-wrap">
                                         {r.status === 'completed' && <Chip tone="danger">завершено, не доплачено</Chip>}
@@ -159,16 +147,11 @@ export default function ReceivablesPanel() {
                                                 ? <Chip tone="warn">без оплат {days} дн</Chip>
                                                 : <span className="text-slate-500">оплата {days === 0 ? 'сьогодні' : `${days} дн тому`}</span>}
                                     </div>
-                                    <div className="flex items-center gap-2 justify-start md:justify-end" onClick={e => e.stopPropagation()}>
-                                        {owner && <Person name={owner} />}
-                                        {r.client_phone && (
-                                            <a href={`tel:${r.client_phone}`} title={`Подзвонити: ${r.client_phone}`} aria-label="Подзвонити клієнту"
-                                                className="w-9 h-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-slate-50">
-                                                <FaPhone size={12} />
-                                            </a>
-                                        )}
+                                    <div className="mt-1 md:mt-0 flex flex-wrap items-center gap-2 justify-start xl:justify-end" onClick={e => e.stopPropagation()}>
+                                        {owner && <span className="w-full sm:w-auto"><Person name={owner} /></span>}
+                                        <CallLink phone={r.client_phone} who="Клієнт" name={r.client_name} />
                                         <button type="button" onClick={() => navigate(`/project/${r.installation_custom_id}`)}
-                                            className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-[12px] font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5">
+                                            className="h-10 px-3 rounded-lg border border-slate-300 bg-white text-[13px] font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700 inline-flex items-center gap-1.5">
                                             Відкрити <FaArrowRight size={10} />
                                         </button>
                                     </div>

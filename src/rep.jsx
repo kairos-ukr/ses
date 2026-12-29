@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-// Іконки — той самий набір, що й у всій програмі (react-icons/fa)
-import { FaFileAlt as FileText, FaDownload as Download, FaEye as Eye, FaSpinner as Loader2, FaExclamationCircle as AlertCircle, FaCog as Settings } from 'react-icons/fa';
+// Іконки — той самий набір, що й у всій програмі (ui/icons)
+import { FaFileAlt, FaDownload, FaEye } from './ui/icons';
 import Layout from './Layout';
+import { Dots, T, Btn, Spinner } from './ui';
+import { PageHead } from './ui/page';
 import { getObjectStatus, getPaymentStatus, formatMoney, DEFAULT_CURRENCY, canSeeMoney } from './domain/objects';
 import { useAuth } from './AuthProvider';
 import { equipmentLabel } from './utils/equipmentCatalog';
@@ -530,7 +532,7 @@ const ReportGenerator = () => {
     </div>
 
     ${sections.client ? `
-    <h2>📋 Інформація про клієнта</h2>
+    <h2>Інформація про клієнта</h2>
     <div class="info-section">
         <p><strong>Компанія/ПІБ:</strong> ${installation.clients?.company_name || installation.clients?.name || 'Не вказано'}</p>
         ${installation.clients?.oblast ? `<p><strong>Область:</strong> ${installation.clients.oblast}</p>` : ''}
@@ -546,7 +548,7 @@ const ReportGenerator = () => {
     ` : ''}
 
     ${sections.object ? `
-    <h2>🏗️ Інформація про об'єкт</h2>
+    <h2>Інформація про об'єкт</h2>
     <div class="info-section">
         ${installation.employees?.name ? `<p><strong>Відповідальна особа:</strong> ${installation.employees.name}</p>` : ''}
         ${installation.employees?.phone ? `<p><strong>Телефон відповідального:</strong> ${installation.employees.phone}</p>` : ''}
@@ -568,7 +570,7 @@ const ReportGenerator = () => {
     ` : ''}
 
     ${sections.additionalInfo && additionalInfo && additionalInfo.length > 0 ? `
-    <h2>📌 Додаткова інформація</h2>
+    <h2>Додаткова інформація</h2>
     <div class="info-section">
         ${additionalInfo.map(info => `
             <div class="additional-info-item">
@@ -583,7 +585,7 @@ const ReportGenerator = () => {
     ` : ''}
 
     ${sections.equipment && installedEquipment && installedEquipment.length > 0 ? `
-    <h2>⚡ Обладнання</h2>
+    <h2>Обладнання</h2>
     <table>
         <thead>
             <tr>
@@ -607,7 +609,7 @@ const ReportGenerator = () => {
     ` : sections.equipment ? '<div class="no-data">Обладнання не додано</div>' : ''}
 
     ${sections.workers && workers && workers.length > 0 ? `
-    <h2>👷 Працівники на об'єкті</h2>
+    <h2>Працівники на об'єкті</h2>
     <table>
         <thead>
             <tr>
@@ -627,7 +629,7 @@ const ReportGenerator = () => {
     ` : sections.workers ? '<div class="no-data">Працівники не додані</div>' : ''}
 
     ${sections.payments && payments && payments.length > 0 ? `
-    <h2>💰 Історія платежів</h2>
+    <h2>Історія платежів</h2>
     <table>
         <thead>
             <tr>
@@ -651,7 +653,7 @@ const ReportGenerator = () => {
     ` : sections.payments ? '<div class="no-data">Платежі відсутні</div>' : ''}
 
     ${sections.summary && canSeeMoney(auth, installation) ? `
-    <h2>💵 Фінансова інформація</h2>
+    <h2>Фінансова інформація</h2>
     <table class="summary-table">
         <thead>
             <tr>
@@ -681,17 +683,17 @@ const ReportGenerator = () => {
     ` : ''}
 
     ${sections.designVariants && designVariants && designVariants.length > 0 ? `
-    <h2>🎨 Затверджена 3D візуалізація</h2>
+    <h2>Затверджена 3D візуалізація</h2>
     <div class="info-section">
         ${designVariants.map(variant => `
             <div class="design-variant-item">
-                <span class="design-variant-badge">✓ ЗАТВЕРДЖЕНО</span>
+                <span class="design-variant-badge">Затверджено</span>
                 <p style="margin: 10px 0 5px 0;"><strong>Назва файлу:</strong> ${variant.file_name || 'Не вказано'}</p>
                 <p style="margin: 5px 0;"><strong>Дата створення:</strong> ${formatDateTime(variant.created_at)}</p>
                 ${variant.public_url ? `
                     <p style="margin: 5px 0;">
                         <a href="${variant.public_url}" target="_blank" style="color: #16a34a; font-weight: 600; text-decoration: none;">
-                            📎 Переглянути файл
+                            Переглянути файл
                         </a>
                     </p>
                 ` : ''}
@@ -701,7 +703,7 @@ const ReportGenerator = () => {
     ` : sections.designVariants && designVariants && designVariants.length === 0 ? '<div class="no-data">3D візуалізація ще не затверджена</div>' : ''}
 
     ${sections.photos && Object.keys(photosByDate).length > 0 ? `
-    <h2>📸 Фотозвіт</h2>
+    <h2>Фотозвіт</h2>
     <div class="photo-section">
         ${Object.entries(photosByDate).sort((a, b) => {
           // Sort by date descending
@@ -714,7 +716,7 @@ const ReportGenerator = () => {
           }
         }).map(([date, photos]) => `
             <div class="photo-date-group">
-                <div class="photo-date-header">📅 ${date} (${photos.length} фото)</div>
+                <div class="photo-date-header">${date} (${photos.length} фото)</div>
                 <div class="photo-grid">
                     ${photos.map(photo => {
                       const imgSrc = photo.url;
@@ -727,7 +729,7 @@ const ReportGenerator = () => {
                               src="${imgSrc}" 
                               alt="${photoName}" 
                               loading="lazy" 
-                              onerror="this.onerror=null; this.parentElement.innerHTML='<div style=\\'color: #9ca3af; text-align: center; padding: 20px; font-size: 12px;\\'>📷<br>Фото недоступне<br><small>${photoName}</small></div>'"
+                              onerror="this.onerror=null; this.parentElement.innerHTML='<div style=\\'color: #9ca3af; text-align: center; padding: 20px; font-size: 12px;\\'>Фото недоступне<br><small>${photoName}</small></div>'"
                             >
                         </div>
                       `;
@@ -834,350 +836,59 @@ const ReportGenerator = () => {
 
   return (
     <Layout>
-    <div style={{
-      minHeight: '100%',
-      background: '#f1f5f9',
-      padding: '24px 16px',
-      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    }}>
-      <div style={{
-        maxWidth: '900px',
-        margin: '0 auto',
-        background: 'white',
-        borderRadius: '24px',
-        padding: '50px',
-        boxShadow: '0 25px 80px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,255,255,0.1)'
-      }}>
-        <div style={{ textAlign: 'center', marginBottom: '50px' }}>
-          <div style={{
-            display: 'inline-block',
-            background: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
-            borderRadius: '20px',
-            padding: '20px',
-            marginBottom: '25px',
-            boxShadow: '0 12px 30px rgba(14, 165, 233, 0.3)'
-          }}>
-            <FileText style={{ width: '56px', height: '56px', color: 'white' }} />
-          </div>
-          <h1 style={{
-            fontSize: '3em',
-            fontWeight: '800',
-            background: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-            marginBottom: '12px',
-            letterSpacing: '-0.02em'
-          }}>
-            Генератор звітів
-          </h1>
-          <p style={{ color: '#64748b', fontSize: '1.1em', fontWeight: '500' }}>
-            Створіть детальний звіт по об'єкту за лічені секунди
-          </p>
-        </div>
+      <div className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-6 space-y-4 text-slate-800">
+        <PageHead title="Генератор звітів" />
 
-        <div style={{ marginBottom: '35px' }}>
-          <label htmlFor="objectId" style={{
-            display: 'block',
-            fontSize: '0.95em',
-            fontWeight: '600',
-            color: '#334155',
-            marginBottom: '12px',
-            letterSpacing: '0.01em'
-          }}>
-            ID об'єкта
-          </label>
-          <div style={{ display: 'flex', gap: '15px' }}>
-            <input
-              id="objectId"
-              type="text"
-              value={objectId}
-              onChange={(e) => setObjectId(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleGenerateReport()}
-              placeholder="Введіть custom_id об'єкта..."
-              style={{
-                flex: 1,
-                padding: '16px 20px',
-                border: '2px solid #e2e8f0',
-                borderRadius: '12px',
-                fontSize: '1em',
-                outline: 'none',
-                transition: 'all 0.2s ease',
-                fontFamily: 'inherit'
-              }}
-              onFocus={(e) => e.target.style.borderColor = '#0ea5e9'}
-              onBlur={(e) => e.target.style.borderColor = '#e2e8f0'}
-              disabled={loading}
-            />
-            <button
-              onClick={handleGenerateReport}
-              disabled={loading}
-              style={{
-                padding: '16px 32px',
-                background: loading ? '#94a3b8' : 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
-                color: 'white',
-                border: 'none',
-                borderRadius: '12px',
-                fontSize: '1em',
-                fontWeight: '600',
-                cursor: loading ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                transition: 'all 0.3s ease',
-                boxShadow: loading ? 'none' : '0 8px 20px rgba(14, 165, 233, 0.3)',
-                fontFamily: 'inherit'
-              }}
-              onMouseEnter={(e) => !loading && (e.target.style.transform = 'translateY(-2px)')}
-              onMouseLeave={(e) => !loading && (e.target.style.transform = 'translateY(0)')}
-            >
-              {loading ? (
-                <>
-                  <Loader2 style={{ width: '20px', height: '20px', animation: 'spin 1s linear infinite' }} />
-                  Завантаження...
-                </>
-              ) : (
-                <>
-                  <FileText style={{ width: '20px', height: '20px' }} />
-                  Генерувати
-                </>
-              )}
-            </button>
+        <section className={`${T.card} p-4 sm:p-5 space-y-5`}>
+          <div>
+            <label htmlFor="objectId" className={T.label}>Номер об'єкта</label>
+            <div className="mt-1.5 flex flex-col sm:flex-row gap-2">
+              <input id="objectId" type="text" inputMode="numeric" value={objectId} disabled={loading}
+                onChange={(e) => setObjectId(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleGenerateReport()}
+                placeholder="Наприклад, 5565" className={`${T.input} !h-12 sm:max-w-[320px]`} />
+              <Btn variant="accent" size="lg" icon={loading ? undefined : FaFileAlt} onClick={handleGenerateReport} disabled={loading}>
+                {loading ? <><Spinner /> Завантаження…</> : 'Сформувати'}
+              </Btn>
+            </div>
           </div>
-        </div>
-        
-        <div style={{
-          marginBottom: '40px',
-          padding: '30px',
-          background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
-          border: '2px solid #e2e8f0',
-          borderRadius: '16px'
-        }}>
-          <h3 style={{
-            fontSize: '1.1em',
-            fontWeight: '700',
-            color: '#334155',
-            marginBottom: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px'
-          }}>
-            <Settings style={{ width: '22px', height: '22px', color: '#64748b' }} />
-            Налаштування звіту
-          </h3>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-            gap: '15px',
-            fontSize: '0.95em'
-          }}>
-            {Object.keys(reportSections).map((key) => (
-              <label key={key} style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                cursor: 'pointer',
-                padding: '12px 16px',
-                background: 'white',
-                borderRadius: '10px',
-                border: '2px solid',
-                borderColor: reportSections[key] ? '#0ea5e9' : '#e2e8f0',
-                transition: 'all 0.2s ease',
-                fontWeight: '500'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = '#0ea5e9';
-                e.currentTarget.style.background = '#f0f9ff';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = reportSections[key] ? '#0ea5e9' : '#e2e8f0';
-                e.currentTarget.style.background = 'white';
-              }}
-              >
-                <input
-                  type="checkbox"
-                  name={key}
-                  checked={reportSections[key]}
-                  onChange={handleSectionChange}
-                  style={{
-                    width: '18px',
-                    height: '18px',
-                    cursor: 'pointer',
-                    accentColor: '#0ea5e9'
-                  }}
-                />
-                <span style={{ color: '#334155' }}>{sectionLabels[key]}</span>
-              </label>
-            ))}
-          </div>
-        </div>
 
-        {error && (
-          <div style={{
-            marginBottom: '35px',
-            padding: '20px 24px',
-            background: 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)',
-            border: '2px solid #fca5a5',
-            borderRadius: '12px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '15px'
-          }}>
-            <AlertCircle style={{ width: '22px', height: '22px', color: '#dc2626', flexShrink: 0, marginTop: '2px' }} />
-            <p style={{ color: '#991b1b', margin: 0, fontWeight: '500' }}>{error}</p>
-          </div>
-        )}
+          <fieldset>
+            <legend className={T.label}>Що показати у звіті</legend>
+            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {Object.keys(reportSections).map((key) => (
+                <label key={key} className={`flex items-center gap-2.5 min-h-[44px] px-3 rounded-lg border text-[13.5px] cursor-pointer transition-colors ${reportSections[key] ? 'bg-indigo-50 border-indigo-200 text-indigo-800 font-medium' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                  <input type="checkbox" name={key} checked={reportSections[key]} onChange={handleSectionChange} className="w-4 h-4 accent-indigo-600 flex-shrink-0" />
+                  <span className="break-words min-w-0">{sectionLabels[key]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13.5px] text-rose-700">{error}</div>}
+        </section>
 
         {reportData && (
-          <div style={{ borderTop: '2px solid #e2e8f0', paddingTop: '40px' }}>
-            <div style={{
-              marginBottom: '30px',
-              padding: '24px 28px',
-              background: 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)',
-              border: '2px solid #86efac',
-              borderRadius: '12px'
-            }}>
-              <h3 style={{
-                fontSize: '1.3em',
-                fontWeight: '700',
-                color: '#065f46',
-                marginBottom: '8px'
-              }}>
-                ✓ Звіт готовий для об'єкта № {reportData.installation.custom_id}
-              </h3>
-              <p style={{ color: '#047857', margin: 0, fontSize: '1.05em' }}>
-                {reportData.installation.name || 'Назва об\'єкта не вказана'}
+          <section className={`${T.card} p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center gap-4`}>
+            <div className="min-w-0 flex-1">
+              <h2 className={T.h2}>Звіт готовий · СЕС-{reportData.installation.custom_id}</h2>
+              <p className="mt-0.5 text-[14px] text-slate-700 break-words">{reportData.installation.name || 'Назва об\'єкта не вказана'}</p>
+              <p className="mt-1 text-[13px] text-slate-500">
+                <Dots items={[
+                  reportData.drivePhotos?.length > 0 && `${reportData.drivePhotos.length} фото з Google Drive`,
+                  reportData.installedEquipment?.length > 0 && `${reportData.installedEquipment.length} одиниць обладнання`,
+                  reportData.payments?.length > 0 && `${reportData.payments.length} платежів`,
+                ]} />
               </p>
-              <div style={{ 
-                marginTop: '12px', 
-                fontSize: '0.9em', 
-                color: '#059669',
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '15px'
-              }}>
-                {reportData.drivePhotos && reportData.drivePhotos.length > 0 && (
-                  <span>📸 {reportData.drivePhotos.length} фото з Google Drive</span>
-                )}
-                {reportData.installedEquipment && reportData.installedEquipment.length > 0 && (
-                  <span>⚡ {reportData.installedEquipment.length} одиниць обладнання</span>
-                )}
-                {reportData.payments && reportData.payments.length > 0 && (
-                  <span>💰 {reportData.payments.length} платежів</span>
-                )}
-              </div>
             </div>
-
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: '15px'
-            }}>
-              <button
-                onClick={previewReport}
-                style={{
-                  padding: '16px 24px',
-                  background: 'linear-gradient(135deg, #64748b 0%, #475569 100%)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontSize: '1em',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '10px',
-                  transition: 'all 0.3s ease',
-                  boxShadow: '0 6px 16px rgba(100, 116, 139, 0.3)',
-                  fontFamily: 'inherit'
-                }}
-                onMouseEnter={(e) => {
-                  e.target.style.transform = 'translateY(-3px)';
-                  e.target.style.boxShadow = '0 10px 25px rgba(100, 116, 139, 0.4)';
-                }}
-                onMouseLeave={(e) => {
-                  e.target.style.transform = 'translateY(0)';
-                  e.target.style.boxShadow = '0 6px 16px rgba(100, 116, 139, 0.3)';
-                }}
-              >
-                <Eye style={{ width: '20px', height: '20px' }} />
-                Переглянути
-              </button>
-              <button
-                onClick={downloadAsPDF}
-                style={{
-                  padding: '16px 24px',
-                  background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontSize: '1em',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '10px',
-                  transition: 'all 0.3s ease',
-                  boxShadow: '0 6px 16px rgba(220, 38, 38, 0.3)',
-                  fontFamily: 'inherit'
-                }}
-                onMouseEnter={(e) => {
-                  e.target.style.transform = 'translateY(-3px)';
-                  e.target.style.boxShadow = '0 10px 25px rgba(220, 38, 38, 0.4)';
-                }}
-                onMouseLeave={(e) => {
-                  e.target.style.transform = 'translateY(0)';
-                  e.target.style.boxShadow = '0 6px 16px rgba(220, 38, 38, 0.3)';
-                }}
-              >
-                <Download style={{ width: '20px', height: '20px' }} />
-                PDF (Друк)
-              </button>
-              <button
-                onClick={downloadAsHTML}
-                style={{
-                  padding: '16px 24px',
-                  background: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontSize: '1em',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '10px',
-                  transition: 'all 0.3s ease',
-                  boxShadow: '0 6px 16px rgba(14, 165, 233, 0.3)',
-                  fontFamily: 'inherit'
-                }}
-                onMouseEnter={(e) => {
-                  e.target.style.transform = 'translateY(-3px)';
-                  e.target.style.boxShadow = '0 10px 25px rgba(14, 165, 233, 0.4)';
-                }}
-                onMouseLeave={(e) => {
-                  e.target.style.transform = 'translateY(0)';
-                  e.target.style.boxShadow = '0 6px 16px rgba(14, 165, 233, 0.3)';
-                }}
-              >
-                <Download style={{ width: '20px', height: '20px' }} />
-                HTML файл
-              </button>
+            <div className="flex flex-wrap gap-2">
+              <Btn variant="accent" icon={FaEye} onClick={previewReport}>Переглянути</Btn>
+              <Btn icon={FaDownload} onClick={downloadAsPDF}>PDF (друк)</Btn>
+              <Btn icon={FaDownload} onClick={downloadAsHTML}>Файл HTML</Btn>
             </div>
-          </div>
+          </section>
         )}
       </div>
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-    </div>
     </Layout>
   );
 };

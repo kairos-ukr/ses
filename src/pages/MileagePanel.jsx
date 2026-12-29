@@ -7,7 +7,7 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaRoad, FaChevronLeft, FaChevronRight, FaChevronDown, FaCar, FaShuttleVan } from 'react-icons/fa';
+import { FaRoad, FaChevronLeft, FaChevronRight, FaChevronDown, FaCar, FaShuttleVan } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { T, IconBtn, Skeleton } from '../ui';
@@ -71,18 +71,20 @@ export default function MileagePanel() {
 
     return (
         <div className={`${T.card} overflow-hidden lg:col-span-2`}>
-            <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-wrap items-center gap-2">
-                <h3 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2 mr-auto"><FaRoad size={13} className="text-indigo-500" /> Пробіг по роботі</h3>
-                <IconBtn variant="outline" icon={FaChevronLeft} label="Попередній місяць" onClick={() => setYm(m => shiftMonth(m, -1))} />
-                <span className="text-[13px] font-semibold text-slate-700 first-letter:uppercase min-w-[120px] text-center">{monthTitle(ym)}</span>
-                <IconBtn variant="outline" icon={FaChevronRight} label="Наступний місяць" disabled={ym >= current} onClick={() => setYm(m => shiftMonth(m, 1))} />
+            <div className="px-3.5 py-2.5 border-b border-slate-200/80 flex flex-wrap items-center gap-2">
+                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2 mr-auto"><FaRoad size={13} className="text-indigo-500" /> Пробіг по роботі</h3>
+                <span className="inline-flex items-center gap-1.5">
+                    <IconBtn variant="outline" icon={FaChevronLeft} label="Попередній місяць" onClick={() => setYm(m => shiftMonth(m, -1))} />
+                    <span className="text-[13px] font-semibold text-slate-700 first-letter:uppercase min-w-[116px] text-center whitespace-nowrap">{monthTitle(ym)}</span>
+                    <IconBtn variant="outline" icon={FaChevronRight} label="Наступний місяць" disabled={ym >= current} onClick={() => setYm(m => shiftMonth(m, 1))} />
+                </span>
             </div>
             {rows === null ? <Skeleton rows={3} /> : groups.length === 0 ? (
                 <div className="px-3.5 py-6 text-center text-[13px] text-slate-400">За цей місяць пробіг не вносили</div>
             ) : (
                 <>
                     <div className="px-3.5 pt-2.5 text-[13px] text-slate-500">Усього по роботі: <b className="text-slate-900 tabular-nums">{km(total)}</b></div>
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {groups.map(g => {
                             const isOpen = open === g.key;
                             return (
@@ -100,7 +102,7 @@ export default function MileagePanel() {
                                         <FaChevronDown size={10} className={`mt-1.5 text-slate-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                                     </button>
                                     {isOpen && (
-                                        <ul className="bg-slate-50/70 border-t border-slate-100 divide-y divide-slate-100">
+                                        <ul className="bg-slate-50/70 border-t border-slate-200/80 divide-y divide-slate-200/70">
                                             {g.rows.map(r => (
                                                 <li key={r.id} className="px-3.5 pl-10 py-2 flex flex-wrap items-baseline gap-x-3 text-[12.5px]">
                                                     <span className="text-slate-700 first-letter:uppercase min-w-[120px]">{fmtDay(r.log_date)}</span>

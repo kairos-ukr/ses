@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
     FaPlus, FaEdit, FaTrash, FaChevronRight, FaChevronDown, 
     FaFolderOpen, FaFolder, FaCheck, FaExclamationTriangle, FaTimes, FaInfoCircle, FaUndo
-} from 'react-icons/fa';
+} from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
 
@@ -16,17 +16,17 @@ const Toast = memo(({ message, type = 'success', isVisible, onClose }) => {
         }
     }, [isVisible, onClose]);
     
-    const styles = { success: 'bg-green-600 text-white', error: 'bg-red-600 text-white' };
+    const styles = { success: 'bg-white border-emerald-200 text-emerald-800', error: 'bg-white border-rose-200 text-rose-700' };
     const icons = { success: <FaCheck />, error: <FaExclamationTriangle /> };
     
     return (
         <AnimatePresence>
             {isVisible && (
                 <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="fixed top-20 right-4 z-[100]">
-                    <div className={`${styles[type] || 'bg-blue-600'} rounded-lg shadow-lg p-4 flex items-center space-x-3 border border-white/10`}>
-                        {icons[type] || <FaInfoCircle className="text-white" />}
+                    <div className={`${styles[type] || 'bg-white border-indigo-200 text-indigo-700'} rounded-lg shadow-lg p-4 flex items-center space-x-3 border`}>
+                        {icons[type] || <FaInfoCircle />}
                         <span className="font-medium text-sm">{message}</span>
-                        <button onClick={onClose} className="ml-4 text-white/80 hover:text-white transition-colors"><FaTimes /></button>
+                        <button onClick={onClose} className="ml-4 text-slate-400 hover:text-slate-700 transition-colors"><FaTimes /></button>
                     </div>
                 </motion.div>
             )}
@@ -39,7 +39,7 @@ const ConfirmationModal = ({ isOpen, onClose, onConfirm, title, message }) => {
     return (
         <AnimatePresence>
             {isOpen && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4" onClick={onClose}>
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] z-[100] flex items-center justify-center p-4" onClick={onClose}>
                     <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6" onClick={e => e.stopPropagation()}>
                         <div className="flex items-start gap-4">
                             <div className="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
@@ -75,13 +75,13 @@ const CategoryNode = ({ category, level, onAddChild, onEdit, onDelete, onRestore
     return (
         <div className="w-full">
             <div 
-                className={`group flex items-center justify-between py-2.5 px-3 rounded-lg hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-b-0 ${!category.is_active ? 'bg-slate-50/50' : ''}`}
+                className={`group flex items-center justify-between py-2.5 px-3 rounded-lg hover:bg-slate-50 transition-colors border-b border-slate-200/80 last:border-b-0 ${!category.is_active ? 'bg-slate-50/50' : ''}`}
                 style={{ paddingLeft: `${level * 24 + 12}px` }}
             >
-                <div className={`flex items-center gap-3 ${!category.is_active ? 'opacity-60' : ''}`}>
+                <div className={`min-w-0 flex items-center gap-3 ${!category.is_active ? 'opacity-60' : ''}`}>
                     <button 
                         onClick={() => toggleNode(category.id)} 
-                        className={`w-6 h-6 flex items-center justify-center rounded transition-colors ${hasChildren ? 'text-slate-500 hover:bg-slate-200' : 'text-transparent cursor-default'}`}
+                        className={`w-6 h-6 flex-shrink-0 flex items-center justify-center rounded transition-colors ${hasChildren ? 'text-slate-500 hover:bg-slate-200' : 'text-transparent cursor-default'}`}
                         disabled={!hasChildren}
                     >
                         {hasChildren ? (isExpanded ? <FaChevronDown size={12} /> : <FaChevronRight size={12} />) : <span className="w-2 h-2 rounded-full bg-slate-300"></span>}
@@ -91,16 +91,16 @@ const CategoryNode = ({ category, level, onAddChild, onEdit, onDelete, onRestore
                         {isExpanded ? <FaFolderOpen size={18} /> : <FaFolder size={18} />}
                     </div>
                     
-                    <span className="font-medium text-slate-700">{category.name}</span>
+                    <span className="min-w-0 break-words font-medium text-slate-700">{category.name}</span>
                     
                     {!category.is_active && (
-                        <span className="text-[10px] bg-slate-200 text-slate-500 px-2 py-0.5 rounded uppercase font-bold ml-2 shadow-sm">
+                        <span className="text-[12.5px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded font-medium ml-2 shadow-sm">
                             Приховано
                         </span>
                     )}
                 </div>
 
-                <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
+                <div className="lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 flex-shrink-0 transition-opacity">
                     <button onClick={() => onAddChild(category)} title="Додати підкатегорію" className="w-8 h-8 flex items-center justify-center rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors">
                         <FaPlus size={14} />
                     </button>
@@ -122,7 +122,7 @@ const CategoryNode = ({ category, level, onAddChild, onEdit, onDelete, onRestore
 
             <AnimatePresence>
                 {isExpanded && hasChildren && (
-                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-l-2 border-slate-100 ml-6">
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-l-2 border-slate-200/80 ml-6">
                         {category.children.map(child => (
                             <CategoryNode 
                                 key={child.id} 
@@ -324,7 +324,7 @@ export default function CategoriesAdminPage() {
 
     return (
         <>
-            <div className="p-3 sm:p-5 max-w-[1200px] w-full mx-auto pb-safe flex flex-col text-slate-800">
+            <div className="p-3 sm:px-7 sm:pt-1 max-w-[1300px] w-full pb-safe flex flex-col text-slate-800">
                 <Toast {...toast} onClose={() => setToast(prev => ({ ...prev, isVisible: false }))} />
                 
                 {/* Кастомне модальне вікно для підтверджень */}
@@ -333,16 +333,16 @@ export default function CategoriesAdminPage() {
                 {/* --- HEADER --- */}
                 <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-4 flex-none">
                     <div className="text-[13px] text-slate-500">Групи номенклатури складу</div>
-                    <button onClick={handleAddRoot} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-700 active:scale-95 transition-all w-full sm:w-auto">
+                    <button onClick={handleAddRoot} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-lg font-bold shadow-lg hover:bg-indigo-700 transition-all w-full sm:w-auto">
                         <FaPlus /> <span>Створити розділ</span>
                     </button>
                 </div>
 
                 {/* --- TREE CONTAINER --- */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-2 sm:p-6 flex-1 mb-6">
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2 sm:p-6 flex-1 mb-6">
                     {loading ? (
                         <div className="animate-pulse space-y-4">
-                            {[1, 2, 3, 4].map(i => <div key={i} className="h-12 bg-slate-50 rounded-xl w-full border border-slate-100"></div>)}
+                            {[1, 2, 3, 4].map(i => <div key={i} className="h-12 bg-slate-50 rounded-xl w-full border border-slate-200/80"></div>)}
                         </div>
                     ) : categories.length === 0 ? (
                         <div className="text-center py-24 border border-dashed border-slate-300 rounded-xl">
@@ -373,7 +373,7 @@ export default function CategoriesAdminPage() {
                 {/* --- MODAL FORM --- */}
                 <AnimatePresence>
                     {showModal && (
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => setShowModal(false)}>
+                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] flex items-center justify-center p-4 z-50" onClick={() => setShowModal(false)}>
                             <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
                                 <div className="mb-6 flex justify-between items-center">
                                     <h2 className="text-xl font-bold text-slate-800">{formData.id ? 'Редагувати' : 'Нова категорія'}</h2>
@@ -382,7 +382,7 @@ export default function CategoriesAdminPage() {
 
                                 <form onSubmit={handleSubmit} className="space-y-5">
                                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                                        <p className="text-xs text-slate-500 font-bold uppercase mb-1">Батьківський рівень:</p>
+                                        <p className="text-[12.5px] text-slate-600 font-medium mb-1">Батьківський рівень:</p>
                                         <p className="text-sm font-medium text-slate-800 flex items-center gap-2">
                                             <FaFolder className="text-indigo-400" /> {parentNameContext}
                                         </p>
@@ -395,7 +395,7 @@ export default function CategoriesAdminPage() {
                                             autoFocus
                                             value={formData.name} 
                                             onChange={e => setFormData({ ...formData, name: e.target.value })} 
-                                            className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow shadow-sm text-sm font-medium text-slate-800" 
+                                            className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow shadow-sm text-sm font-medium text-slate-800" 
                                             placeholder="Наприклад: Інвертори мережеві"
                                         />
                                     </div>
@@ -413,11 +413,11 @@ export default function CategoriesAdminPage() {
                                         </label>
                                     </div>
 
-                                    <div className="pt-6 border-t border-slate-100 flex justify-end gap-3 mt-2">
+                                    <div className="pt-6 border-t border-slate-200/80 flex justify-end gap-3 mt-2">
                                         <button type="button" onClick={() => setShowModal(false)} className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition-colors text-sm">
                                             Скасувати
                                         </button>
-                                        <button type="submit" disabled={isSubmitting} className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-md disabled:opacity-50 flex items-center gap-2 text-sm">
+                                        <button type="submit" disabled={isSubmitting} className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 transition-colors shadow-md disabled:opacity-50 flex items-center gap-2 text-sm">
                                             {isSubmitting ? 'Збереження...' : 'Зберегти'}
                                         </button>
                                     </div>

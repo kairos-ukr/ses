@@ -16,7 +16,7 @@ import {
     FaTrash, FaLock, FaUnlock, FaInfoCircle, FaHistory,
     FaShoppingCart, FaHandshake, FaEdit, FaFileInvoice, FaUndo,
     FaSlidersH, FaTimes, FaHardHat, FaUserTie,
-} from 'react-icons/fa';
+} from '../ui/icons';
 import * as XLSX from 'xlsx';
 import { supabase } from '../supabaseClient';
 import { nomFullName } from '../domain/nomenclature';
@@ -25,7 +25,7 @@ import { useAuth } from '../AuthProvider';
 import DirectSaleModal from './DirectSaleModal';
 import DeliveryNoteModal from './DeliveryNoteModal';
 import ItemMovementHistoryModal from './ItemMovementHistoryModal';
-import {
+import { Dots, glue,
     T, Btn, IconBtn, Card, Field, Picker, EmptyState, Skeleton,
     Pagination, Modal, useToast, humanError, num, useIsMobile, useAutoFocus,
 } from '../ui';
@@ -581,7 +581,7 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
             m.conf.sign === '+' ? 'text-emerald-700'
                 : m.conf.sign === '−' ? 'text-rose-700' : 'text-slate-700'}`}>
             {m.conf.sign}{num(m.quantity)}
-            <span className="text-[9px] font-bold text-slate-400 ml-0.5">{m.nom.unitCode}</span>
+            <span className="text-[12px] font-bold text-slate-400 ml-0.5">{m.nom.unitCode}</span>
         </span>
     );
 
@@ -644,7 +644,7 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                 )}
 
                 <Picker
-                    className={stacked ? '' : 'w-48'}
+                    className={stacked ? '' : 'w-[196px] flex-shrink-0'}
                     options={clientOptions} value={clientFilter}
                     onChange={v => setClientFilter(v)}
                     placeholder="Усі контрагенти" icon={FaUserTie}
@@ -652,7 +652,7 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                 />
 
                 <Picker
-                    className={stacked ? '' : 'w-48'}
+                    className={stacked ? '' : 'w-[172px] flex-shrink-0'}
                     options={instOptions} value={instFilter}
                     onChange={v => setInstFilter(v)}
                     placeholder="Усі об'єкти" icon={FaHardHat}
@@ -681,7 +681,7 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                     </select>
 
                     <Btn
-                        variant={filtersOpen || activeFilters > 0 ? 'primary' : 'outline'}
+                        variant={filtersOpen || activeFilters > 0 ? 'on' : 'outline'}
                         icon={FaSlidersH} onClick={() => setFiltersOpen(v => !v)}
                         className="md:hidden flex-shrink-0"
                     >
@@ -696,7 +696,7 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                 </div>
 
                 {filtersOpen && (
-                    <div className="md:hidden mt-2.5 pt-2.5 border-t border-slate-100 space-y-2.5">
+                    <div className="md:hidden mt-2.5 pt-2.5 border-t border-slate-200/80 space-y-2.5">
                         <PeriodAndTargets stacked />
                         <div className="flex gap-2">
                             {activeFilters > 0 && (
@@ -709,9 +709,8 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
 
                 {/* Явно кажемо, який діапазон зараз показано — щоб «нічого немає»
                     не сприймалось як втрата даних */}
-                <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500 flex-wrap">
+                <div className="mt-2 pt-2 border-t border-slate-200/80 flex items-center gap-2 text-[11px] text-slate-500 flex-wrap">
                     <span>Показано <b className="text-slate-800">{periodHint}</b></span>
-                    {!loading && <span className="text-slate-300">·</span>}
                     {!loading && <span><b className="text-slate-800 tabular-nums">{totalCount}</b> записів</span>}
                     {period !== 'all' && (
                         <button onClick={() => setPeriod('all')}
@@ -734,7 +733,7 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                         {activeFilters > 0 && <Btn variant="outline" onClick={resetFilters}>Скинути фільтри</Btn>}
                     </EmptyState>
                 ) : isMobile ? (
-                    <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70">
                         {rows.map(m => {
                             const d = new Date(m.operation_date || m.created_at);
                             return (
@@ -761,15 +760,15 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                             <thead className="sticky top-0 z-10">
                                 <tr className="border-b border-slate-200">
                                     <th className={`${T.th} text-left w-24`}>Дата</th>
-                                    <th className={`${T.th} text-left w-32`}>Операція</th>
-                                    <th className={`${T.th} text-left`}>Товар</th>
-                                    <th className={`${T.th} text-right w-24`}>К-сть</th>
-                                    <th className={`${T.th} text-left w-[30%]`}>Маршрут</th>
-                                    <th className={`${T.th} text-left w-32`}>Хто</th>
+                                    <th className={`${T.th} text-left w-[104px]`}>Операція</th>
+                                    <th className={`${T.th} text-left w-[23%]`}>Товар</th>
+                                    <th className={`${T.th} text-right w-20`}>К-сть</th>
+                                    <th className={`${T.th} text-left`}>Маршрут</th>
+                                    <th className={`${T.th} text-left w-[120px]`}>Хто</th>
                                     <th className={`${T.th} text-right w-28`}></th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-200/70">
                                 {rows.map(m => {
                                     const d = new Date(m.operation_date || m.created_at);
                                     const returnable = returnableQty(m);
@@ -779,7 +778,7 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                                         <tr key={m.id} className="hover:bg-slate-50 transition-colors">
                                             <td className={`${T.td} whitespace-nowrap`}>
                                                 <div className="font-semibold text-slate-800 tabular-nums">{d.toLocaleDateString('uk-UA')}</div>
-                                                <div className="text-[10.5px] text-slate-400 tabular-nums">
+                                                <div className="text-[12px] text-slate-500 tabular-nums">
                                                     {d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}
                                                 </div>
                                             </td>
@@ -791,21 +790,21 @@ export default function StockMovementsPage({ externalSearch = '', externalAction
                                                 >
                                                     {m.nom.fullName}
                                                 </button>
-                                                {m.nom.sku && <span className={`${T.mono} ml-2`}>{m.nom.sku}</span>}
+                                                {m.nom.sku && <div className={`${T.mono} mt-0.5`}>{m.nom.sku}</div>}
                                             </td>
                                             <td className={`${T.td} text-right whitespace-nowrap`}>
                                                 <Qty m={m} />
-                                                {partly && <div className="text-[9.5px] font-bold text-teal-600">повернено частково</div>}
+                                                {partly && <div className="text-[11px] font-semibold text-teal-700">повернено частково</div>}
                                             </td>
                                             <td className={T.td}>
                                                 <div className="text-[12px] text-slate-700 leading-snug">
-                                                    {m.from} <span className="text-slate-300">→</span> <b className="text-slate-900">{m.to}</b>
+                                                    {glue(m.from)} <span className="text-slate-300">→</span> <b className="text-slate-900">{glue(m.to)}</b>
                                                 </div>
-                                                <div className="text-[10.5px] text-slate-400 truncate">
-                                                    {m.doc}{m.notes ? ` · ${m.notes}` : ''}
+                                                <div className="text-[11.5px] text-slate-500 break-words">
+                                                    <Dots items={[m.doc, m.notes]} />
                                                 </div>
                                             </td>
-                                            <td className={`${T.td} text-[12px] text-slate-500 truncate`}>{m.empName}</td>
+                                            <td className={`${T.td} text-[12px] text-slate-600`}>{m.empName}</td>
                                             <td className={T.td}><RowActions m={m} /></td>
                                         </tr>
                                     );

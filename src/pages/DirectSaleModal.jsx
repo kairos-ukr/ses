@@ -22,7 +22,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     FaArrowUp, FaHandshake, FaShoppingCart, FaPlus, FaTrash, FaBox,
     FaWarehouse, FaHardHat, FaUserTie, FaExclamationTriangle, FaCheckCircle, FaClipboardList, FaUndo,
-} from 'react-icons/fa';
+} from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import { SUPPLY_TARGET_STATUSES, supplyTargetOptions } from '../domain/objects';
 import { nomFullName } from '../domain/nomenclature';
@@ -661,8 +661,8 @@ export default function DirectSaleModal({
                                         <span className="text-[13px] font-bold text-slate-900 mr-auto">
                                             За специфікацією ще видати: {specLeft.length} поз.
                                             {form.warehouse_from_id && (
-                                                <span className="font-semibold text-slate-500">
-                                                    {' · '}на цьому складі є {specAvail.length}
+                                                <span className="block font-semibold text-slate-500">
+                                                    На цьому складі є {specAvail.length}
                                                     {specAvail.length > specHere.length ? `, у документі ${specAvail.length - specHere.length}` : ''}
                                                 </span>
                                             )}

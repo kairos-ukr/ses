@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback, memo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-    FaPlus, FaSearch, FaEdit, 
+    FaPlus, FaEdit, 
     FaBox, FaWrench, FaConciergeBell, FaCheck, FaExclamationTriangle, FaTimes, FaInfoCircle,
     FaChevronDown, FaMagic, FaMicrochip, FaBoxOpen
-} from 'react-icons/fa';
+} from '../ui/icons';
+import { T, Btn, SearchInput, Segmented } from '../ui';
+import { PageHead } from '../ui/page';
 import { supabase } from '../supabaseClient';
 import Layout from '../Layout';
 import { useAuth } from '../AuthProvider';
@@ -18,19 +20,19 @@ const Toast = memo(({ message, type = 'success', isVisible, onClose }) => {
         }
     }, [isVisible, onClose]);
     
-    const styles = { success: 'bg-emerald-600 text-white', error: 'bg-red-600 text-white' };
+    const styles = { success: 'bg-white border-emerald-200 text-emerald-800', error: 'bg-white border-rose-200 text-rose-700' };
     const icons = { success: <FaCheck />, error: <FaExclamationTriangle /> };
     
     return (
         <AnimatePresence>
             {isVisible && (
                 <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="fixed top-20 right-4 z-[100] px-4 w-full sm:w-auto sm:px-0">
-                    <div className={`${styles[type] || 'bg-blue-600'} rounded-xl shadow-2xl p-4 flex items-center justify-between border border-white/10`}>
+                    <div className={`${styles[type] || 'bg-white border-indigo-200 text-indigo-700'} rounded-xl shadow-2xl p-4 flex items-center justify-between border`}>
                         <div className="flex items-center space-x-3">
-                            {icons[type] || <FaInfoCircle className="text-white flex-shrink-0" />}
+                            {icons[type] || <FaInfoCircle className="flex-shrink-0" />}
                             <span className="font-bold text-sm">{message}</span>
                         </div>
-                        <button onClick={onClose} className="ml-4 text-white/80 hover:text-white transition-colors flex-shrink-0"><FaTimes /></button>
+                        <button onClick={onClose} className="ml-4 text-slate-400 hover:text-slate-700 transition-colors flex-shrink-0"><FaTimes /></button>
                     </div>
                 </motion.div>
             )}
@@ -76,7 +78,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder, disabled = fa
                         initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 5 }} transition={{ duration: 0.15 }}
                         className="absolute z-[80] w-full left-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-60 flex flex-col overflow-hidden"
                     >
-                        <div className="p-2 border-b border-slate-100 bg-slate-50 flex-shrink-0">
+                        <div className="p-2 border-b border-slate-200/80 bg-slate-50 flex-shrink-0">
                             <input 
                                 autoFocus
                                 type="text"
@@ -330,47 +332,21 @@ export default function NomenclaturePage() {
 
     return (
         <Layout>
-            <div className="p-4 sm:p-8 max-w-[1600px] mx-auto pb-safe min-h-[calc(100vh-80px)] flex flex-col text-slate-800">
+            <div className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-6 pb-safe flex flex-col gap-4 text-slate-800">
                 <Toast {...toast} onClose={() => setToast(prev => ({ ...prev, isVisible: false }))} />
 
                 {/* HEADER */}
-                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-8 flex-none">
-                    <div>
-                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Номенклатура</h1>
-                        <p className="text-slate-500 text-sm mt-1">Довідник товарів, інструментів та послуг</p>
-                    </div>
-                    <button onClick={handleAddClick} className="flex items-center justify-center gap-2 px-5 py-3 sm:py-2.5 bg-indigo-600 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-700 active:scale-95 transition-all w-full sm:w-auto">
-                        <FaPlus /> <span>Додати позицію</span>
-                    </button>
-                </div>
+                <PageHead title="Номенклатура"><Btn variant="accent" icon={FaPlus} onClick={handleAddClick}>Додати позицію</Btn></PageHead>
 
                 {/* FILTERS */}
-                <div className="flex flex-col md:flex-row gap-3 mb-6 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
-                    <div className="relative flex-1">
-                        <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"/>
-                        <input 
-                            type="text" 
-                            placeholder="Пошук за назвою, брендом або артикулом..." 
-                            value={searchTerm} 
-                            onChange={(e) => setSearchTerm(e.target.value)} 
-                            className="w-full pl-11 pr-4 py-3 sm:py-2.5 bg-slate-50 border border-transparent rounded-xl focus:bg-white focus:border-indigo-300 transition shadow-sm text-sm outline-none"
-                        />
-                    </div>
-                    <div className="flex bg-slate-50 rounded-xl p-1 overflow-x-auto hide-scrollbar border border-slate-100">
-                        {[{v:'all', l:'Всі'}, {v:'good', l:'Товари'}, {v:'tool', l:'Інструменти'}, {v:'service', l:'Послуги'}].map(t => (
-                            <button 
-                                key={t.v} 
-                                onClick={() => setTypeFilter(t.v)} 
-                                className={`px-4 py-2 rounded-lg text-sm font-bold whitespace-nowrap transition-colors flex-1 sm:flex-none ${typeFilter === t.v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                            >
-                                {t.l}
-                            </button>
-                        ))}
-                    </div>
+                <div className="flex flex-col md:flex-row md:items-center gap-3">
+                    <SearchInput value={searchTerm} onChange={setSearchTerm} placeholder="Назва, бренд або артикул…" className="w-full md:w-[340px]" />
+                    <Segmented className="max-w-full overflow-x-auto no-scrollbar" value={typeFilter} onChange={setTypeFilter}
+                        options={[{ value: 'all', label: 'Усі' }, { value: 'good', label: 'Товари' }, { value: 'tool', label: 'Інструменти' }, { value: 'service', label: 'Послуги' }]} />
                 </div>
 
                 {/* TABLE */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 flex-1 overflow-hidden flex flex-col mb-4">
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
                     {loading ? (
                         <div className="p-8 flex justify-center"><div className="animate-pulse flex gap-2"><div className="w-3 h-3 bg-indigo-400 rounded-full"></div><div className="w-3 h-3 bg-indigo-400 rounded-full"></div><div className="w-3 h-3 bg-indigo-400 rounded-full"></div></div></div>
                     ) : paginatedItems.length === 0 ? (
@@ -383,59 +359,59 @@ export default function NomenclaturePage() {
                         <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse min-w-[900px]">
                                 <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                                        <th className="px-6 py-4 font-bold">Назва</th>
-                                        <th className="px-6 py-4 font-bold">Бренд</th>
-                                        <th className="px-6 py-4 font-bold">Категорія</th>
-                                        <th className="px-6 py-4 font-bold">Тип</th>
-                                        <th className="px-6 py-4 font-bold">Баз. од. / Упаковка</th>
-                                        <th className="px-6 py-4 font-bold text-right">Дії</th>
+                                    <tr>
+                                        <th className={T.th}>Назва</th>
+                                        <th className={T.th}>Бренд</th>
+                                        <th className={T.th}>Категорія</th>
+                                        <th className={T.th}>Тип</th>
+                                        <th className={T.th}>Баз. од. / Упаковка</th>
+                                        <th className={`${T.th} text-right`}>Дії</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-200/70">
                                     {paginatedItems.map(item => {
                                         const typeInfo = getTypeInfo(item.type);
                                         const TypeIcon = typeInfo.icon;
                                         
                                         return (
                                             <tr key={item.id} className="hover:bg-slate-50/80 transition-colors group">
-                                                <td className="px-6 py-4">
-                                                    <div className="font-bold text-slate-800 text-sm leading-tight">{item.name}</div>
+                                                <td className={T.td}>
+                                                    <div className="font-semibold text-slate-900 text-[14px] leading-snug">{item.name}</div>
                                                     {item.technical_characteristics && (
-                                                        <div className="text-[11px] font-bold text-indigo-600 mt-1 flex items-center gap-1 w-fit bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
-                                                            <FaMicrochip className="text-indigo-400" />
+                                                        <div className="text-[12.5px] text-slate-600 mt-0.5 flex items-center gap-1.5">
+                                                            <FaMicrochip className="text-slate-400 flex-shrink-0" />
                                                             {item.technical_characteristics}
                                                         </div>
                                                     )}
-                                                    {item.sku && !item.sku.startsWith('SRV-') && <div className="text-[10px] text-slate-400 mt-1.5 font-mono uppercase tracking-widest">SKU: {item.sku}</div>}
+                                                    {item.sku && !item.sku.startsWith('SRV-') && <div className="text-[12px] text-slate-400 mt-0.5 tabular-nums">Артикул: {item.sku}</div>}
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td className={T.td}>
                                                     <span className="text-sm font-medium text-slate-600">{item.brand || '—'}</span>
                                                 </td>
-                                                <td className="px-6 py-4">
-                                                    <div className="text-xs font-bold text-slate-500 max-w-[250px] truncate bg-slate-50 inline-block px-2 py-1 rounded border border-slate-100" title={getCategoryFullName(item.category_id)}>
+                                                <td className={T.td}>
+                                                    <div className="text-[13px] text-slate-600 max-w-[280px] break-words">
                                                         {getCategoryFullName(item.category_id)}
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4">
-                                                    <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] uppercase font-bold border shadow-sm ${typeInfo.color}`}>
+                                                <td className={T.td}>
+                                                    <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[12.5px] font-medium border ${typeInfo.color}`}>
                                                         <TypeIcon size={10} />
                                                         <span>{typeInfo.label}</span>
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4">
-                                                    <div className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded w-fit border border-slate-200">
+                                                <td className={T.td}>
+                                                    <div className="text-[13.5px] text-slate-700">
                                                         {item.unit?.name || '—'}
                                                     </div>
                                                     {/* ВІДОБРАЖЕННЯ ФАСУВАННЯ */}
                                                     {item.package_name && item.package_multiplier && (
-                                                        <div className="text-[10px] text-indigo-600 font-bold mt-1.5 flex items-center gap-1">
-                                                            <FaBoxOpen className="text-indigo-400"/>
+                                                        <div className="text-[12.5px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+                                                            <FaBoxOpen className="text-slate-400"/>
                                                             1 {item.package_name} = {item.package_multiplier} {item.unit?.name}
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="px-6 py-4 text-right">
+                                                <td className={`${T.td} text-right`}>
                                                     <button onClick={() => handleEditClick(item)} className="p-2.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">
                                                         <FaEdit size={16} />
                                                     </button>
@@ -468,14 +444,14 @@ export default function NomenclaturePage() {
                     {showModal && (
                         <motion.div 
                             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} 
-                            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50" 
+                            className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] flex items-center justify-center p-3 sm:p-4 z-50" 
                         >
                             <motion.div 
                                 initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} 
                                 className="bg-white rounded-2xl w-full max-w-3xl shadow-2xl flex flex-col max-h-[85vh] sm:max-h-[90vh] overflow-hidden" 
                                 onClick={e => e.stopPropagation()}
                             >
-                                <div className="flex justify-between items-center p-4 sm:p-6 bg-slate-50 border-b border-slate-100 flex-shrink-0">
+                                <div className="flex justify-between items-center p-4 sm:p-6 bg-slate-50 border-b border-slate-200/80 flex-shrink-0">
                                     <h2 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2">
                                         <FaBox className="text-indigo-500"/>
                                         {editingId ? 'Редагувати позицію' : 'Нова позиція'}
@@ -489,7 +465,7 @@ export default function NomenclaturePage() {
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
                                             {/* ТИП */}
                                             <div className="md:col-span-2">
-                                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Тип позиції <span className="text-red-500">*</span></label>
+                                                <label className="block text-xs font-bold text-slate-500 r mb-2">Тип позиції <span className="text-red-500">*</span></label>
                                                 <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200">
                                                     {[
                                                         {v:'good', l:'Товар', icon: FaBox}, 
@@ -509,7 +485,7 @@ export default function NomenclaturePage() {
 
                                             {/* КАТЕГОРІЯ */}
                                             <div className="md:col-span-2 relative z-30">
-                                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Категорія <span className="text-red-500">*</span></label>
+                                                <label className="block text-xs font-bold text-slate-500 r mb-1.5">Категорія <span className="text-red-500">*</span></label>
                                                 <SearchableSelect 
                                                     options={categoryOptions} 
                                                     value={formData.category_id} 
@@ -520,11 +496,11 @@ export default function NomenclaturePage() {
 
                                             {/* НАЗВА */}
                                             <div className="md:col-span-2">
-                                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                                                <label className="block text-xs font-bold text-slate-500 r mb-1.5">
                                                     {formData.type === 'service' ? 'Назва послуги' : formData.type === 'tool' ? 'Назва інструменту' : 'Товарна позиція (Модель)'} 
                                                     <span className="text-red-500"> *</span>
                                                 </label>
-                                                <input type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Введіть назву..." className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow text-sm font-bold text-slate-800" />
+                                                <input type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Введіть назву..." className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow text-sm font-bold text-slate-800" />
                                             </div>
 
                                             {/* ТІЛЬКИ ДЛЯ ТОВАРІВ ТА ІНСТРУМЕНТІВ */}
@@ -532,14 +508,14 @@ export default function NomenclaturePage() {
                                                 <>
                                                     {/* БРЕНД */}
                                                     <div>
-                                                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Бренд / Виробник</label>
-                                                        <input type="text" value={formData.brand} onChange={e => setFormData({...formData, brand: e.target.value})} placeholder="Напр. Deye, Risen..." className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow text-sm font-bold text-slate-700" />
+                                                        <label className="block text-xs font-bold text-slate-500 r mb-1.5">Бренд / Виробник</label>
+                                                        <input type="text" value={formData.brand} onChange={e => setFormData({...formData, brand: e.target.value})} placeholder="Напр. Deye, Risen..." className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow text-sm font-bold text-slate-700" />
                                                     </div>
 
                                                     {/* ХАРАКТЕРИСТИКА (ТІЛЬКИ ДЛЯ ТОВАРУ) */}
                                                     {formData.type === 'good' ? (
                                                         <div>
-                                                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                                                            <label className="block text-xs font-bold text-slate-500 r mb-1.5 flex items-center gap-1.5">
                                                                 <FaMicrochip className="text-slate-400"/> Технічна характеристика
                                                             </label>
                                                             <input 
@@ -547,7 +523,7 @@ export default function NomenclaturePage() {
                                                                 value={formData.technical_characteristics} 
                                                                 onChange={e => setFormData({...formData, technical_characteristics: e.target.value})} 
                                                                 placeholder="Напр. 10, 615, 5*6..." 
-                                                                className="w-full px-4 py-3 bg-indigo-50/30 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow text-sm font-bold text-indigo-700 placeholder:text-slate-400 placeholder:font-normal" 
+                                                                className="w-full px-4 py-3 bg-indigo-50/30 border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow text-sm font-bold text-indigo-700 placeholder:text-slate-400 placeholder:font-normal" 
                                                             />
                                                         </div>
                                                     ) : (
@@ -556,9 +532,9 @@ export default function NomenclaturePage() {
 
                                                     {/* АРТИКУЛ (SKU) */}
                                                     <div>
-                                                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Артикул (SKU) <span className="text-red-500">*</span></label>
+                                                        <label className="block text-xs font-bold text-slate-500 r mb-1.5">Артикул (SKU) <span className="text-red-500">*</span></label>
                                                         <div className="flex gap-2">
-                                                            <input type="text" value={formData.sku} onChange={e => setFormData({...formData, sku: e.target.value})} placeholder="Введіть або згенеруйте" className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow text-sm font-mono uppercase" />
+                                                            <input type="text" value={formData.sku} onChange={e => setFormData({...formData, sku: e.target.value})} placeholder="Введіть або згенеруйте" className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow text-sm font-mono" />
                                                             <button type="button" onClick={handleGenerateSKU} title="Згенерувати автоматично" className="px-4 py-3 bg-slate-100 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 border border-slate-300 hover:border-indigo-300 rounded-xl transition-colors">
                                                                 <FaMagic />
                                                             </button>
@@ -568,8 +544,8 @@ export default function NomenclaturePage() {
                                                     {/* БАЗОВА ОДИНИЦЯ ВИМІРУ */}
                                                     <div className="relative z-20">
                                                         <div className="flex items-center justify-between mb-1.5">
-                                                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Базова одиниця виміру <span className="text-red-500">*</span></label>
-                                                            <button type="button" onClick={() => setShowUnitForm(!showUnitForm)} className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded transition-colors">
+                                                            <label className="block text-xs font-bold text-slate-500 r">Базова одиниця виміру <span className="text-red-500">*</span></label>
+                                                            <button type="button" onClick={() => setShowUnitForm(!showUnitForm)} className="text-[12px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded transition-colors">
                                                                 {showUnitForm ? <FaTimes /> : <FaPlus />} {showUnitForm ? 'Сховати' : 'Додати нову'}
                                                             </button>
                                                         </div>
@@ -600,8 +576,8 @@ export default function NomenclaturePage() {
 
                                                     {/* ФАСУВАННЯ / УПАКОВКА (НОВИЙ БЛОК) */}
                                                     <div className="md:col-span-2 bg-slate-50 p-4 rounded-xl border border-slate-200 mt-2">
-                                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">
-                                                            <FaBoxOpen className="inline mr-1 text-slate-400" /> Фасування / Кратність упаковки (Опціонально)
+                                                        <label className="flex items-center gap-1.5 text-[12.5px] font-medium text-slate-600 mb-3">
+                                                            <FaBoxOpen className="text-slate-400 flex-shrink-0" /> Фасування, кратність упаковки (необов'язково)
                                                         </label>
                                                         <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
                                                              <div className="flex-1 w-full relative z-10">
@@ -610,7 +586,7 @@ export default function NomenclaturePage() {
                                                                     placeholder="Назва упаковки (уп., банка, штанга)" 
                                                                     value={formData.package_name} 
                                                                     onChange={e => setFormData({...formData, package_name: e.target.value})} 
-                                                                    className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow text-sm font-bold text-slate-700" 
+                                                                    className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow text-sm font-bold text-slate-700" 
                                                                   />
                                                              </div>
                                                              <div className="font-black text-slate-400 hidden sm:block">=</div>
@@ -622,33 +598,33 @@ export default function NomenclaturePage() {
                                                                     placeholder="Кількість базових одиниць..." 
                                                                     value={formData.package_multiplier} 
                                                                     onChange={e => setFormData({...formData, package_multiplier: e.target.value})} 
-                                                                    className="w-full pl-4 pr-16 py-3 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow text-sm font-bold text-indigo-700" 
+                                                                    className="w-full pl-4 pr-16 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow text-sm font-bold text-indigo-700" 
                                                                   />
-                                                                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 uppercase">
+                                                                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[12.5px] font-medium text-slate-600">
                                                                       {unitOptions.find(u => u.id === formData.unit_id)?.label.split(' ')[0] || 'баз. од.'}
                                                                   </span>
                                                              </div>
                                                         </div>
-                                                        <p className="text-[10px] text-slate-500 mt-3 leading-relaxed">Наприклад: для наконечників оберіть вище базову одиницю "шт", а тут вкажіть "уп." = "100". Для профілю: базова "м", а тут "штанга" = "3". Всі розрахунки на складі будуть вестися в базових одиницях.</p>
+                                                        <p className="text-[12px] text-slate-500 mt-3 leading-relaxed">Наприклад: для наконечників оберіть вище базову одиницю "шт", а тут вкажіть "уп." = "100". Для профілю: базова "м", а тут "штанга" = "3". Всі розрахунки на складі будуть вестися в базових одиницях.</p>
                                                     </div>
                                                 </>
                                             )}
 
                                             {/* ОПИС */}
                                             <div className="md:col-span-2">
-                                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Опис / Примітки</label>
-                                                <textarea rows="2" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow text-sm resize-none text-slate-700" placeholder="(Необов'язково)" />
+                                                <label className="block text-xs font-bold text-slate-500 r mb-1.5">Опис / Примітки</label>
+                                                <textarea rows="2" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 outline-none transition-shadow text-sm resize-none text-slate-700" placeholder="(Необов'язково)" />
                                             </div>
                                         </div>
                                     </form>
                                 </div>
 
                                 {/* ФІКСОВАНИЙ ПІДВАЛ З КНОПКАМИ */}
-                                <div className="p-4 sm:p-5 border-t border-slate-100 flex justify-end gap-3 flex-shrink-0 bg-slate-50">
+                                <div className="p-4 sm:p-5 border-t border-slate-200/80 flex justify-end gap-3 flex-shrink-0 bg-slate-50">
                                     <button type="button" onClick={() => setShowModal(false)} className="w-full sm:w-auto px-6 py-3 sm:py-2.5 bg-white border border-slate-300 text-slate-700 rounded-xl font-bold hover:bg-slate-100 transition-colors text-sm shadow-sm">
                                         Скасувати
                                     </button>
-                                    <button form="nom-form" type="submit" disabled={isSubmitting} className="w-full sm:w-auto px-8 py-3 sm:py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-md disabled:opacity-50 flex items-center justify-center gap-2 text-sm">
+                                    <button form="nom-form" type="submit" disabled={isSubmitting} className="w-full sm:w-auto px-8 py-3 sm:py-2.5 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 transition-colors shadow-md disabled:opacity-50 flex items-center justify-center gap-2 text-sm">
                                         {isSubmitting ? 'Збереження...' : 'Зберегти позицію'}
                                     </button>
                                 </div>

@@ -9,7 +9,7 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaPlus, FaPen, FaCheck, FaTimes, FaBoxes } from 'react-icons/fa';
+import { FaPlus, FaPen, FaCheck, FaTimes, FaBoxes } from './ui/icons';
 
 import { supabase } from './supabaseClient';
 import { useAuth } from './AuthProvider';
@@ -130,7 +130,7 @@ export default function EquipmentBase() {
 
     return (
         <>
-            <div className="p-3 sm:p-5 space-y-4 max-w-[1400px] w-full mx-auto pb-safe">
+            <div className="p-3 sm:px-7 sm:pt-1 space-y-4 max-w-[1500px] w-full pb-safe">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-[13px] text-slate-500">
                         Ціни продажу моделей обладнання
@@ -163,7 +163,7 @@ export default function EquipmentBase() {
                     ) : (
                         <>
                             {/* Телефон і планшет: картки — модель, характеристики, залишок і ціна видно одразу */}
-                            <ul className="lg:hidden divide-y divide-slate-100">
+                            <ul className="lg:hidden divide-y divide-slate-200/70">
                                 {visible.map(i => {
                                     const isEditing = editing?.id === i.id;
                                     return (
@@ -200,7 +200,7 @@ export default function EquipmentBase() {
                                             <th className={T.th} />
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
+                                    <tbody className="divide-y divide-slate-200/70">
                                         {visible.map(i => {
                                             const isEditing = editing?.id === i.id;
                                             return (

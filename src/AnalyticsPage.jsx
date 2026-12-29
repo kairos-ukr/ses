@@ -20,11 +20,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as ChartTip, CartesianGrid, Legend,
 } from 'recharts';
-import { FaSyncAlt, FaArrowRight, FaHistory, FaChevronRight, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
+import { FaSyncAlt, FaArrowRight, FaHistory, FaChevronRight, FaSortAmountDown, FaSortAmountUp } from './ui/icons';
 
 import Layout from './Layout';
 import { supabase } from './supabaseClient';
-import { T, Btn, Segmented, Tip, Skeleton, Chip, useToast, humanError, num } from './ui';
+import { StatStrip } from './ui/page';
+import { Dots, glue, T, Btn, Segmented, Tip, Skeleton, Chip, useToast, humanError, num } from './ui';
 import { STAGE_GROUPS, normalizeGroupKey, getStageGroupLabel } from './domain/stages';
 import { LOST_REASONS, formatMoney, getObjectStatus } from './domain/objects';
 import { LEAD_SOURCES, getLeadSourceLabel } from './domain/leads';
@@ -66,8 +67,8 @@ const writePref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* н�
 
 const Section = ({ title, hint, right, children, className = '', pad = 'p-4' }) => (
     <div className={`${T.card} ${className}`}>
-        <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-1.5">{title}{hint && <Tip text={hint} width={300} />}</h2>
+        <div className="px-5 py-3.5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-1.5">{title}{hint && <Tip text={hint} width={300} />}</h2>
             {right}
         </div>
         <div className={pad}>{children}</div>
@@ -81,7 +82,7 @@ const SortTh = ({ id, sort, onSort, children, className = '' }) => {
     return (
         <th className={`${T.th} ${className}`}>
             <button type="button" onClick={() => onSort(id)}
-                className={`inline-flex items-center gap-1 uppercase tracking-wide ${on ? 'text-indigo-700' : 'hover:text-slate-800'}`}>
+                className={`inline-flex items-center gap-1 ${on ? 'text-indigo-700' : 'hover:text-slate-800'}`}>
                 {children}{on && <Icon size={9} />}
             </button>
         </th>
@@ -294,7 +295,7 @@ export default function AnalyticsPage() {
         },
         { key: 'launched', label: 'Виручка запущених', value: money(view.s.revenue), sub: `${view.s.launched} об'єктів`, id: 'revenue' },
         {
-            key: 'profit', label: 'Прибуток · маржа',
+            key: 'profit', label: 'Прибуток, маржа',
             value: view.s.completeN ? money(view.s.profit) : '—',
             sub: view.s.completeN ? `маржа ${num(view.s.margin, 1)}% · ${view.s.completeN} з ${view.s.launched} пораховано` : 'немає об\'єктів з повною собівартістю',
             hint: 'Лише запущені об\'єкти з повною собівартістю: є списані матеріали, у кожного є ціна закупівлі, у монтажників — ставка. Інакше прибуток завищений. Ціни — «Склад» → «Ціни закупівлі».',
@@ -311,9 +312,9 @@ export default function AnalyticsPage() {
     if (tab === 'reports') {
         return (
             <Layout>
-                <div className="max-w-[1500px] mx-auto p-3 sm:p-6 space-y-4 text-slate-800">
+                <div className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-6 space-y-4 text-slate-800">
                     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight mr-auto">Аналітика</h1>
+                        <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em] mr-auto">Аналітика</h1>
                         {tabSwitch}
                     </div>
                     <ReportsAnalytics />
@@ -324,7 +325,7 @@ export default function AnalyticsPage() {
 
     return (
         <Layout>
-            <div ref={topRef} className="max-w-[1500px] mx-auto p-3 sm:p-6 space-y-4 text-slate-800 scroll-mt-4">
+            <div ref={topRef} className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-6 space-y-4 text-slate-800 scroll-mt-4">
                 {/* Шапка: шлях + період + валюта */}
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <div className="mr-auto min-w-0">
@@ -347,7 +348,7 @@ export default function AnalyticsPage() {
                             </nav>
                         ) : (
                             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Аналітика</h1>
+                                <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em]">Аналітика</h1>
                                 {tabSwitch}
                             </div>
                         )}
@@ -362,22 +363,11 @@ export default function AnalyticsPage() {
 
                 {loading || !view ? <div className={T.card}><Skeleton rows={10} /></div> : <>
                     {/* Показники — клік відкриває список об'єктів за ними */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
-                        {kpis.map(k => {
-                            const active = show?.key === k.key && !month && (k.id !== 'revenue');
-                            return (
-                                <div key={k.label} role="link" tabIndex={0}
-                                    onClick={() => go({ show: k.key, month: null })}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') go({ show: k.key, month: null }); }}
-                                    className={`${T.card} p-3 sm:p-4 cursor-pointer transition-colors hover:border-indigo-300
-                                        ${active ? 'border-indigo-400 ring-1 ring-indigo-200' : k.tone === 'warn' ? 'border-amber-200 bg-amber-50/40' : k.tone === 'danger' ? 'border-rose-200 bg-rose-50/30' : ''}`}>
-                                    <div className="text-[12px] sm:text-[12.5px] font-semibold text-slate-500 flex items-center gap-1">{k.label}{k.hint && <Tip text={k.hint} width={300} />}</div>
-                                    <div className="mt-1 text-[20px] sm:text-[24px] leading-tight font-bold tabular-nums text-slate-900 break-words">{k.value}</div>
-                                    <div className="mt-1 text-[11.5px] sm:text-[12px] text-slate-500">{k.sub}</div>
-                                </div>
-                            );
-                        })}
-                    </div>
+                    <StatStrip items={kpis.map(k => ({
+                        label: k.label, hint: k.hint, value: k.value, sub: k.sub, subTone: k.tone,
+                        on: show?.key === k.key && !month && k.id !== 'revenue',
+                        onClick: () => go({ show: k.key, month: null }),
+                    }))} />
 
                     {/* Графіки — клік по стовпчику показує об'єкти цього місяця */}
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -385,16 +375,16 @@ export default function AnalyticsPage() {
                             <div className="h-56 sm:h-64">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={view.series} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e3e7ef" />
                                         <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                                         <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                                         <ChartTip
                                             formatter={(v, name, p) => (name === 'Запущено' ? [`${v} · ${num(p.payload.kw, 1)} кВт`, name] : [v, name])}
                                             contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12.5 }} />
                                         <Legend wrapperStyle={{ fontSize: 12.5 }} />
-                                        <Bar dataKey="created" name="Нові" fill="#818cf8" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
+                                        <Bar dataKey="created" name="Нові" fill="#8d97de" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
                                             onClick={(d) => d?.payload?.key && go({ show: 'created', month: d.payload.key })} />
-                                        <Bar dataKey="launched" name="Запущено" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
+                                        <Bar dataKey="launched" name="Запущено" fill="#2c9a86" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
                                             onClick={(d) => d?.payload?.key && go({ show: 'launched', month: d.payload.key })} />
                                     </BarChart>
                                 </ResponsiveContainer>
@@ -405,7 +395,7 @@ export default function AnalyticsPage() {
                             <div className="h-56 sm:h-64">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={view.series} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e3e7ef" />
                                         <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                                         <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false}
                                             tickFormatter={v => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}к` : Math.round(v))} />
@@ -415,9 +405,9 @@ export default function AnalyticsPage() {
                                                 : `${money(p.payload.profit)} · ${p.payload.completeObjects} об. з повною собівартістю`, name]}
                                             contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12.5 }} />
                                         <Legend wrapperStyle={{ fontSize: 12.5 }} />
-                                        <Bar dataKey="revenueV" name="Виручка" fill="#c7d2fe" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
+                                        <Bar dataKey="revenueV" name="Виручка" fill="#c3caf2" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
                                             onClick={(d) => d?.payload?.key && go({ show: 'profit', month: d.payload.key })} />
-                                        <Bar dataKey="profitV" name="Прибуток" fill="#6366f1" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
+                                        <Bar dataKey="profitV" name="Прибуток" fill="#4c55bd" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
                                             onClick={(d) => d?.payload?.key && go({ show: 'profit', month: d.payload.key })} />
                                     </BarChart>
                                 </ResponsiveContainer>
@@ -456,7 +446,7 @@ export default function AnalyticsPage() {
                                             <th className={`${T.th} bg-transparent text-right pr-0`}>Середнє</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
+                                    <tbody className="divide-y divide-slate-200/70">
                                         {company.durations.map(d => (
                                             <tr key={d.key}>
                                                 <td className="py-2 text-[13.5px] text-slate-700">{d.label}<span className="text-[11.5px] text-slate-400"> · {d.n}</span></td>
@@ -505,14 +495,14 @@ export default function AnalyticsPage() {
                                 {company.topDebtors.length === 0 ? (
                                     <p className="text-[13px] text-slate-400 text-center py-4">Боргів немає</p>
                                 ) : (
-                                    <ul className="divide-y divide-slate-100 -my-2">
+                                    <ul className="divide-y divide-slate-200/70 -my-2">
                                         {company.topDebtors.map(r => (
                                             <li key={r.installation_custom_id} onClick={() => navigate(`/project/${r.installation_custom_id}`)}
                                                 className="py-2 flex items-center gap-3 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded-lg">
                                                 <div className="min-w-0 flex-1">
                                                     <div className="text-[13.5px] font-semibold text-slate-900 break-words">{r.name || r.client_name}</div>
                                                     <div className="text-[11.5px] text-slate-400">
-                                                        СЕС-{r.installation_custom_id}{r.status === 'completed' ? ' · завершено' : ''}
+                                                        <Dots items={[`СЕС-${r.installation_custom_id}`, r.status === 'completed' && 'завершено']} />
                                                     </div>
                                                 </div>
                                                 <span className="text-[13.5px] font-bold tabular-nums text-rose-700 whitespace-nowrap">{formatMoney(r.debt, r.currency)}</span>
@@ -574,7 +564,7 @@ function SliceSection({ dims, by, groups, money, title, onBy, onOpen }) {
                     {dims.map(d => (
                         <button key={d.key} type="button" onClick={() => onBy(d.key)}
                             className={`h-8 px-3 rounded-full text-[12.5px] font-semibold whitespace-nowrap border transition-colors
-                                ${by.key === d.key ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                                ${by.key === d.key ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
                             {d.label}
                         </button>
                     ))}
@@ -599,7 +589,7 @@ function SliceSection({ dims, by, groups, money, title, onBy, onOpen }) {
                                 <SortTh id="debt" sort={sort} onSort={onSort} className="text-right pr-4">Борг</SortTh>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-slate-200/70">
                             {rows.map(g => (
                                 <tr key={g.key} onClick={() => onOpen(g)} className="cursor-pointer hover:bg-indigo-50/40 group">
                                     <td className={`${T.td} pl-4`}>
@@ -613,7 +603,7 @@ function SliceSection({ dims, by, groups, money, title, onBy, onOpen }) {
                                     </td>
                                     <td className={`${T.td} text-right tabular-nums`}>{g.s.created || <span className="text-slate-300">0</span>}</td>
                                     <td className={`${T.td} text-right tabular-nums`}>
-                                        <b>{g.s.launched}</b>{g.s.launchedKw > 0 && <span className="text-slate-400 text-[12px]"> · {num(g.s.launchedKw, 0)} кВт</span>}
+                                        <b>{g.s.launched}</b>{g.s.launchedKw > 0 && <span className="block text-slate-500 text-[12px] whitespace-nowrap">{num(g.s.launchedKw, 0)} кВт</span>}
                                     </td>
                                     <td className={`${T.td} text-right tabular-nums ${g.s.lost ? 'text-amber-700 font-semibold' : 'text-slate-300'}`}>{g.s.lost}</td>
                                     <td className={`${T.td} text-right tabular-nums`}>{g.s.winRate != null ? `${Math.round(g.s.winRate)}%` : <span className="text-slate-300">—</span>}</td>
@@ -630,7 +620,7 @@ function SliceSection({ dims, by, groups, money, title, onBy, onOpen }) {
                 </div>
 
                 {/* Телефон — картки, усе видно без обрізання */}
-                <ul className="md:hidden divide-y divide-slate-100">
+                <ul className="md:hidden divide-y divide-slate-200/70">
                     {rows.map(g => (
                         <li key={g.key} onClick={() => onOpen(g)} className="px-3 py-3 active:bg-indigo-50/50 cursor-pointer">
                             <div className="flex items-start justify-between gap-2">
@@ -710,21 +700,21 @@ function ObjectsSection({ list, show, month, money, ctx, onShow, onClearMonth, o
                     {SHOWS.map(s => (
                         <button key={s.key} type="button" onClick={() => onShow(s.key)}
                             className={`h-8 px-3 rounded-full text-[12.5px] font-semibold whitespace-nowrap border transition-colors
-                                ${show.key === s.key ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                                ${show.key === s.key ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
                             {s.label}
                         </button>
                     ))}
                 </div>
             }>
             {month && (
-                <div className="px-4 py-2 border-b border-slate-100 bg-indigo-50/50 text-[12.5px] flex items-center gap-2">
+                <div className="px-4 py-2 border-b border-slate-200/80 bg-indigo-50/50 text-[12.5px] flex items-center gap-2">
                     <span className="text-slate-600">Лише {monthLabel(month)}</span>
                     <button type="button" onClick={onClearMonth} className="font-semibold text-indigo-600 hover:underline">увесь період</button>
                 </div>
             )}
             {/* Підсумок списку */}
             {list.length > 0 && (
-                <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap gap-x-6 gap-y-1 text-[12.5px] text-slate-500">
+                <div className="px-4 py-2.5 border-b border-slate-200/80 flex flex-wrap gap-x-6 gap-y-1 text-[12.5px] text-slate-500">
                     {sum.revenue > 0 && <span>Виручка <b className="text-slate-900 tabular-nums">{money(sum.revenue)}</b></span>}
                     {sum.completeN > 0 && <span>Собівартість <b className="text-slate-900 tabular-nums">{money(totalCost)}</b></span>}
                     {sum.completeN > 0 && <span>Прибуток <b className="text-slate-900 tabular-nums">{money(sum.profit)}</b> · маржа <b className={marginTone(sum.margin)}>{num(sum.margin, 1)}%</b>
@@ -751,14 +741,14 @@ function ObjectsSection({ list, show, month, money, ctx, onShow, onClearMonth, o
                                 <SortTh id="debt" sort={sort} onSort={onSort} className="text-right pr-4">Борг</SortTh>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-slate-200/70">
                             {rows.slice(0, limit).map(r => (
                                 <tr key={r.id} onClick={() => onOpen(r.id)} className="cursor-pointer hover:bg-indigo-50/40 group">
                                     <td className={`${T.td} pl-4 max-w-[320px]`}>
                                         <div className="font-semibold text-slate-900 group-hover:text-indigo-700 leading-snug">
-                                            <span className="font-mono text-[11.5px] text-slate-400 mr-1.5">СЕС-{r.id}</span>{r.o.name || r.o.client?.name}
+                                            {glue(r.o.name || r.o.client?.name)}
                                         </div>
-                                        <div className="text-[11.5px] text-slate-400">{[r.o.client?.populated_place, r.launchedAt && `запуск ${new Date(r.launchedAt).toLocaleDateString('uk-UA')}`].filter(Boolean).join(' · ')}</div>
+                                        <div className="text-[12px] text-slate-500"><Dots items={[`СЕС-${r.id}`, r.o.client?.populated_place, r.launchedAt && `запуск ${new Date(r.launchedAt).toLocaleDateString('uk-UA')}`]} /></div>
                                     </td>
                                     <td className={T.td}>{statusOf(r)}</td>
                                     <td className={`${T.td} text-slate-600`}>{ctx.empName(r.o.responsible_emp_id) || <span className="text-slate-300">—</span>}</td>
@@ -777,15 +767,15 @@ function ObjectsSection({ list, show, month, money, ctx, onShow, onClearMonth, o
                 </div>
 
                 {/* Телефон і планшет — картки */}
-                <ul className="lg:hidden divide-y divide-slate-100">
+                <ul className="lg:hidden divide-y divide-slate-200/70">
                     {rows.slice(0, limit).map(r => (
                         <li key={r.id} onClick={() => onOpen(r.id)} className="px-3 py-3 active:bg-indigo-50/50 cursor-pointer">
                             <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
                                     <div className="font-bold text-[14px] text-slate-900 leading-snug break-words">
-                                        <span className="font-mono text-[11.5px] text-slate-400 mr-1">СЕС-{r.id}</span>{r.o.name || r.o.client?.name}
+                                        {glue(r.o.name || r.o.client?.name)}
                                     </div>
-                                    <div className="text-[12px] text-slate-500">{[ctx.empName(r.o.responsible_emp_id), r.kw ? `${num(r.kw, 1)} кВт` : null, r.o.client?.populated_place].filter(Boolean).join(' · ')}</div>
+                                    <div className="text-[12px] text-slate-500"><Dots items={[`СЕС-${r.id}`, ctx.empName(r.o.responsible_emp_id), r.kw ? `${num(r.kw, 1)} кВт` : null, r.o.client?.populated_place]} /></div>
                                 </div>
                                 <div className="text-right flex-shrink-0">
                                     <div className="text-[14px] font-bold tabular-nums text-slate-900 whitespace-nowrap">{r.revenue > 0 ? money(r.revenue) : '—'}</div>
@@ -803,7 +793,7 @@ function ObjectsSection({ list, show, month, money, ctx, onShow, onClearMonth, o
                 </ul>
 
                 {rows.length > limit && (
-                    <div className="p-3 border-t border-slate-100 text-center">
+                    <div className="p-3 border-t border-slate-200/80 text-center">
                         <Btn variant="soft" onClick={() => setLimit(l => l + PAGE)}>Показати ще {Math.min(PAGE, rows.length - limit)}</Btn>
                     </div>
                 )}

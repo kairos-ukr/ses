@@ -12,7 +12,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Routes, Route, Navigate, useSearchParams, useNavigate } from 'react-router-dom';
-import { FaEye, FaTimes, FaHardHat, FaArrowLeft } from 'react-icons/fa';
+import { FaEye, FaTimes, FaHardHat, FaArrowLeft } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
@@ -134,32 +134,32 @@ export default function MontazhApp() {
     return (
         <MontazhCtx.Provider value={ctx}>
             <div className="fixed inset-0 bg-slate-200 text-slate-900 antialiased">
-                <div className="h-full max-w-md mx-auto flex flex-col bg-slate-100">
+                <div className="h-full max-w-md mx-auto flex flex-col app-bg">
                     {/* Офіс і керівник: завжди видно, що це «Монтаж», і один дотик назад у CRM */}
                     {isOffice && !preview && (
-                        <div className="flex-shrink-0 bg-slate-900 text-white px-3 py-1.5 flex items-center gap-2 text-[13px]">
-                            <FaHardHat size={12} className="flex-shrink-0 text-[#f2c200]" />
-                            <span className="min-w-0 flex-1 leading-tight">«Монтаж» — як бачать бригади</span>
+                        <div className="flex-shrink-0 bg-white border-b border-slate-200 text-slate-700 px-3 py-1.5 flex items-center gap-2 text-[13px]">
+                            <FaHardHat size={12} className="flex-shrink-0 text-indigo-600" />
+                            <span className="min-w-0 flex-1 leading-tight"><b className="block">«Монтаж»</b><span className="block">як бачать бригади</span></span>
                             <button type="button" onClick={() => navigate('/m/me')}
-                                className="h-9 px-2.5 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 font-semibold whitespace-nowrap">
+                                className="h-9 px-2.5 rounded-lg text-indigo-600 hover:bg-indigo-50 font-medium whitespace-nowrap">
                                 Як інша людина
                             </button>
                             <button type="button" onClick={() => navigate('/home')}
-                                className="h-9 px-3 rounded-lg bg-white text-slate-900 font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+                                className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold inline-flex items-center gap-1.5 whitespace-nowrap">
                                 <FaArrowLeft size={10} /> CRM
                             </button>
                         </div>
                     )}
                     {preview && (
-                        <div className="flex-shrink-0 bg-slate-900 text-white px-4 py-2 flex items-center gap-2 text-[13.5px]">
-                            <FaEye size={13} className="flex-shrink-0 text-[#f2c200]" />
-                            <span className="min-w-0 flex-1">Ви бачите як <b>{who.name}</b> · лише перегляд</span>
+                        <div className="flex-shrink-0 bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 flex items-center gap-2 text-[13.5px]">
+                            <FaEye size={13} className="flex-shrink-0 text-amber-700" />
+                            <span className="min-w-0 flex-1 leading-snug"><span className="block">Ви бачите як <b>{who.name}</b></span><span className="block">лише перегляд</span></span>
                             <button type="button" onClick={() => { setPreview(null); navigate('/home'); }}
-                                className="h-9 px-2.5 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 font-semibold inline-flex items-center gap-1.5 whitespace-nowrap">
+                                className="h-9 px-2.5 rounded-lg text-amber-900 hover:bg-amber-100 font-semibold inline-flex items-center gap-1.5 whitespace-nowrap">
                                 <FaArrowLeft size={10} /> CRM
                             </button>
                             <button type="button" onClick={() => setPreview(null)} aria-label="Вийти з перегляду"
-                                className="w-10 h-10 -my-1 -mr-2 flex items-center justify-center rounded-lg text-slate-300 hover:text-white">
+                                className="w-10 h-10 -my-1 -mr-2 flex items-center justify-center rounded-lg text-amber-700 hover:text-amber-900">
                                 <FaTimes size={14} />
                             </button>
                         </div>
@@ -168,7 +168,8 @@ export default function MontazhApp() {
                         <Routes>
                             <Route index element={<TodayScreen />} />
                             <Route path="schedule" element={<ScheduleScreen />} />
-                            <Route path="report" element={<ReportScreen />} />
+                            {/* Звіт з фото: поки його заповнюють, програма сама не оновлюється */}
+                            <Route path="report" element={<div data-hold-update className="contents"><ReportScreen /></div>} />
                             <Route path="reports" element={<MyReportsScreen />} />
                             <Route path="tasks" element={<TasksScreen />} />
                             <Route path="me" element={<MeScreen />} />

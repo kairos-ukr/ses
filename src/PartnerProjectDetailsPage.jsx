@@ -2,21 +2,23 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  FaArrowLeft, FaSave, FaEdit, FaUsers, FaMapMarkerAlt,
+  FaArrowLeft, FaSave, FaEdit, FaMapMarkerAlt,
   FaBolt, FaCheckCircle, FaTimes, FaCheck,
-  FaCommentDots, FaPhone, FaHandshake, FaFileAlt, FaTools, 
+  FaCommentDots, FaPhone, FaHandshake, FaTools, 
   FaExclamationTriangle, FaCalendarAlt, FaGlobe, FaChevronDown, FaChevronUp,
   FaClock, FaUserTie, FaHardHat
-} from "react-icons/fa";
+} from "./ui/icons";
 
+import { T, tab as tabCls } from "./ui";
 import { supabase } from "./supabaseClient";
 import { useAuth } from "./AuthProvider";
 
 // Імпорт модалки та вкладок
 import AdditionalInfoModal from "./AdditionalInfoModal";
 import ProjectDocuments from "./ProjectDocumentsPage";
-import ProjectWorkflow from "./PWT"
+import ProjectWorkflow from "./pages/stages/ObjectStages"
 import Layout from "./Layout";
+import { Dots } from './ui';
 
 const PROJECT_STATUS_LABELS = {
   planning: 'Планування',
@@ -36,9 +38,9 @@ const Toast = ({ message, type = 'success', isVisible, onClose }) => {
   }, [isVisible, onClose]);
 
   const styles = {
-    success: 'bg-teal-600 text-white',
-    error: 'bg-red-600 text-white',
-    info: 'bg-blue-600 text-white',
+    success: 'bg-white border border-emerald-200 text-emerald-800',
+    error: 'bg-white border border-rose-200 text-rose-700',
+    info: 'bg-white border border-indigo-200 text-indigo-700',
   };
   
   return (
@@ -50,11 +52,11 @@ const Toast = ({ message, type = 'success', isVisible, onClose }) => {
           exit={{ opacity: 0, x: 300 }}
           className="fixed top-4 right-4 z-[100] max-w-[90vw]"
         >
-          <div className={`${styles[type]} rounded-lg shadow-lg p-4 min-w-[280px] border border-white/10`}>
+          <div className={`${styles[type]} rounded-lg shadow-lg p-4 min-w-[280px]`}>
             <div className="flex items-center space-x-3">
               {type === 'success' ? <FaCheck /> : <FaExclamationTriangle />}
               <span className="font-medium text-sm">{message}</span>
-              <button onClick={onClose} className="ml-auto text-white/80 hover:text-white">
+              <button onClick={onClose} className="ml-auto text-slate-400 hover:text-slate-700">
                 <FaTimes />
               </button>
             </div>
@@ -261,7 +263,7 @@ export default function PartnerProjectDetailsPage() {
   if (loading) {
     return (
       <Layout>
-        <div className="min-h-full bg-gray-50 flex items-center justify-center py-24">
+        <div className="min-h-full flex items-center justify-center py-24">
           <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
         </div>
       </Layout>
@@ -272,12 +274,12 @@ export default function PartnerProjectDetailsPage() {
 
   return (
     <Layout>
-    <div className="min-h-full bg-gray-50 pb-20 font-sans text-gray-800">
+    <div className="min-h-full pb-20 font-sans text-gray-800">
       <Toast message={toast.message} type={toast.type} isVisible={toast.isVisible} onClose={hideToast} />
 
       {/* HEADER: Змінено класи для вільної прокрутки */}
       <header className="bg-white border-b border-gray-200 shadow-sm relative z-30">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4">
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-7 pt-4 sm:pt-6">
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
             
             {/* Title & Back & Partner Info */}
@@ -287,7 +289,7 @@ export default function PartnerProjectDetailsPage() {
                         if (window.history.state && window.history.state.idx > 0) navigate(-1);
                         else navigate('/partners');
                     }} 
-                    className="p-2 mt-1 hover:bg-gray-100 rounded-full text-gray-500 transition shrink-0"
+                    aria-label="Назад" className="w-10 h-10 inline-flex items-center justify-center border border-slate-300 bg-white hover:border-indigo-300 hover:text-indigo-700 rounded-lg text-slate-600 transition shrink-0"
                 >
                     <FaArrowLeft />
                 </button>
@@ -299,25 +301,22 @@ export default function PartnerProjectDetailsPage() {
                         value={formData.name ?? ""}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                         placeholder={`Об'єкт #${project.custom_id}`}
-                        className="w-full max-w-[520px] bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-gray-900 font-bold text-xl focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        className="w-full max-w-[520px] bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 px-3 py-1.5 text-gray-900 font-bold text-xl focus:outline-none"
                       />
                     ) : (
-                      <h1 className="text-2xl font-bold text-gray-900">{project.name || `Об'єкт #${project.custom_id}`}</h1>
+                      <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em]">{project.name || `Об'єкт #${project.custom_id}`}</h1>
                     )}
-                    <span className="text-sm font-medium text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-100">
-                        #{project.custom_id}
+                    <span className="text-[13.5px] text-slate-500 tabular-nums whitespace-nowrap">
+                        СЕС-{project.custom_id}
                     </span>
                   </div>
                   
                   {/* РЯДОК З ПАРТНЕРОМ */}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-2 text-sm text-gray-600">
-                     <span className="flex items-center gap-1.5 text-teal-700">
-                        <FaHandshake className="text-teal-500" /> 
-                        {project.client?.name ? `${project.client.name} • ` : ''}
-                        {project.client?.contractor_company || project.client?.company_name || 'Співпраця'}
+                     <span className="flex items-start gap-1.5 min-w-0">
+                        <FaHandshake className="mt-[3px] text-slate-400 flex-shrink-0" />
+                        <span className="min-w-0"><Dots items={[project.client?.name, project.client?.contractor_company || project.client?.company_name || 'Співпраця']} /></span>
                      </span>
-                     
-                     <span className="text-gray-300">|</span>
                      
                      <span className="flex items-center gap-1.5">
                         <FaUserTie className="text-gray-400" /> Від партнера: {project.partner_manager || 'Не вказано'}
@@ -365,37 +364,33 @@ export default function PartnerProjectDetailsPage() {
           </div>
 
           {/* TABS NAVIGATION */}
-          <div className="flex items-center gap-8 mt-6 border-b border-gray-200">
+          <div className={`${T.tabs} mt-4`}>
              {['general', 'documents', 'workflow'].map((tab) => (
                 <button 
                     key={tab}
                     onClick={() => setActiveTab(tab)}
-                    className={`pb-3 px-1 text-sm font-bold flex items-center gap-2 transition-colors relative 
-                        ${activeTab === tab ? 'text-teal-600 border-b-2 border-teal-600' : 'text-gray-500 hover:text-gray-700'}`}
+                    className={tabCls(activeTab === tab)}
                 >
-                    {tab === 'general' && <FaBolt />}
-                    {tab === 'documents' && <FaFileAlt />}
-                    {tab === 'workflow' && <FaTools />}
-                    {tab === 'general' ? 'Основна інфо' : tab === 'documents' ? 'Документи' : 'Хід роботи'}
+                    {tab === 'general' ? 'Огляд' : tab === 'documents' ? 'Документи' : 'Хід роботи'}
                 </button>
              ))}
           </div>
         </div>
       </header>
 
-      <main className="max-w-[1600px] mx-auto p-4 sm:p-6">
+      <main className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-5">
         
         {activeTab === 'general' && (
-           <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+           <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               
               {/* LEFT COLUMN: ЖУРНАЛ ПОДІЙ */}
               <div className="lg:col-span-4 flex flex-col">
                  <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex-1 flex flex-col overflow-hidden max-h-[800px]">
                     <div 
                         onClick={() => setIsInfoExpanded(!isInfoExpanded)} 
-                        className="px-6 py-4 border-b border-gray-200 bg-gray-50/50 flex justify-between items-center cursor-pointer hover:bg-gray-100 transition"
+                        className="px-6 py-4 border-b border-slate-200/80 flex justify-between items-center cursor-pointer hover:bg-gray-100 transition"
                     >
-                        <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
+                        <h3 className="text-[16px] font-bold tracking-[-0.015em] text-gray-800 flex items-center gap-2">
                             <FaCommentDots className="text-teal-600"/> 
                             Журнал подій ({additionalInfoList.length})
                         </h3>
@@ -450,8 +445,8 @@ export default function PartnerProjectDetailsPage() {
               {/* RIGHT COLUMN: ДЕТАЛІ ОБ'ЄКТА */}
               <div className="lg:col-span-8">
                  <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                     <div className="px-6 py-4 border-b border-gray-200 bg-gray-50/50">
-                        <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
+                     <div className="px-6 py-4 border-b border-slate-200/80">
+                        <h3 className="text-[16px] font-bold tracking-[-0.015em] text-gray-800 flex items-center gap-2">
                             <FaTools className="text-gray-500"/> Деталі об'єкта
                         </h3>
                      </div>
@@ -461,7 +456,7 @@ export default function PartnerProjectDetailsPage() {
                     {/* Block: Відповідальні */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-2">Наш відповідальний</label>
+                            <label className="text-xs font-medium text-slate-600 block mb-2">Наш відповідальний</label>
                             {isEditing ? (
                                  <div className="relative">
                                       <input type="text" value={employeeSearch} onChange={e => { setEmployeeSearch(e.target.value); if (formData.responsible_emp_id) setFormData({...formData, responsible_emp_id: ''}); }} placeholder="Пошук працівника..." className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-teal-500 focus:border-teal-500" />
@@ -498,7 +493,7 @@ export default function PartnerProjectDetailsPage() {
                         {/* Зміна менеджера від партнера в режимі редагування */}
                         {isEditing && (
                             <div>
-                                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-2">Менеджер від партнера</label>
+                                <label className="text-xs font-medium text-slate-600 block mb-2">Менеджер від партнера</label>
                                 <div className="relative">
                                     <FaUserTie className="absolute left-3 top-3 text-gray-400 text-sm"/>
                                     <input 
@@ -517,7 +512,7 @@ export default function PartnerProjectDetailsPage() {
                         {/* Status & Type */}
                         <div className="space-y-6">
                              <div>
-                                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">Загальний статус</label>
+                                <label className="text-xs font-medium text-slate-600 block mb-1">Загальний статус</label>
                                 {isEditing ? (
                                     <select value={formData.status || 'planning'} onChange={e => setFormData({...formData, status: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:ring-teal-500 focus:border-teal-500">
                                         {Object.entries(PROJECT_STATUS_LABELS).map(([key, label]) => (
@@ -536,7 +531,7 @@ export default function PartnerProjectDetailsPage() {
                                 )}
                             </div>
                              <div>
-                                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">Тип станції</label>
+                                <label className="text-xs font-medium text-slate-600 block mb-1">Тип станції</label>
                                 {isEditing ? (
                                     <select value={formData.station_type || ''} onChange={e => setFormData({...formData, station_type: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:ring-teal-500 focus:border-teal-500">
                                         <option value="">—</option>
@@ -550,7 +545,7 @@ export default function PartnerProjectDetailsPage() {
                                 )}
                             </div>
                              <div>
-                                 <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">Тип монтажу</label>
+                                 <label className="text-xs font-medium text-slate-600 block mb-1">Тип монтажу</label>
                                  {isEditing ? (
                                     <select value={formData.mount_type || ''} onChange={e => setFormData({...formData, mount_type: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:ring-teal-500 focus:border-teal-500">
                                         <option value="">—</option>
@@ -573,7 +568,7 @@ export default function PartnerProjectDetailsPage() {
                         <div className="space-y-6">
                             <div className="flex gap-6">
                                 <div className="flex-1">
-                                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">Потужність</label>
+                                    <label className="text-xs font-medium text-slate-600 block mb-1">Потужність</label>
                                     {isEditing ? (
                                         <div className="relative">
                                             <input type="number" step="0.1" value={formData.capacity_kw || ''} onChange={e => setFormData({...formData, capacity_kw: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm pr-8 focus:ring-teal-500 focus:border-teal-500" />
@@ -586,7 +581,7 @@ export default function PartnerProjectDetailsPage() {
                                     )}
                                 </div>
                                 <div className="flex-1">
-                                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">Фази</label>
+                                    <label className="text-xs font-medium text-slate-600 block mb-1">Фази</label>
                                     {isEditing ? (
                                         <select value={formData.quant_phase || ''} onChange={e => setFormData({...formData, quant_phase: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:ring-teal-500 focus:border-teal-500">
                                             <option value="">—</option>
@@ -601,7 +596,7 @@ export default function PartnerProjectDetailsPage() {
                             
                             <div className="flex gap-6">
                                  <div className="flex-1">
-                                     <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1 flex items-center gap-1"><FaCalendarAlt className="text-gray-400"/> Початок</label>
+                                     <label className="text-xs font-medium text-slate-600 block mb-1 flex items-center gap-1"><FaCalendarAlt className="text-gray-400"/> Початок</label>
                                      {isEditing ? (
                                          <input type="date" value={formData.start_date || ''} onChange={e => setFormData({...formData, start_date: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:ring-teal-500 focus:border-teal-500" />
                                      ) : (
@@ -609,7 +604,7 @@ export default function PartnerProjectDetailsPage() {
                                      )}
                                 </div>
                                 <div className="flex-1">
-                                     <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1 flex items-center gap-1"><FaCalendarAlt className="text-gray-400"/> Завершення</label>
+                                     <label className="text-xs font-medium text-slate-600 block mb-1 flex items-center gap-1"><FaCalendarAlt className="text-gray-400"/> Завершення</label>
                                      {isEditing ? (
                                          <input type="date" value={formData.end_date || ''} onChange={e => setFormData({...formData, end_date: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:ring-teal-500 focus:border-teal-500" />
                                      ) : (
@@ -619,7 +614,7 @@ export default function PartnerProjectDetailsPage() {
                             </div>
 
                              <div>
-                                 <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">Маршрут / GPS</label>
+                                 <label className="text-xs font-medium text-slate-600 block mb-1">Маршрут / GPS</label>
                                  {isEditing ? (
                                      <div className="relative">
                                         <input type="url" placeholder="GPS посилання..." value={formData.gps_link || ''} onChange={e => setFormData({...formData, gps_link: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm pl-8 focus:ring-teal-500 focus:border-teal-500" />
@@ -637,7 +632,7 @@ export default function PartnerProjectDetailsPage() {
                     </div>
 
                     <div className="pt-4 border-t border-gray-100">
-                        <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-2">Технічні примітки</label>
+                        <label className="text-xs font-medium text-slate-600 block mb-2">Технічні примітки</label>
                         {isEditing ? (
                             <textarea rows="3" value={formData.notes || ''} onChange={e => setFormData({...formData, notes: e.target.value})} className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm resize-y focus:ring-teal-500 focus:border-teal-500" placeholder="Введіть примітки..." />
                         ) : (
@@ -664,7 +659,7 @@ export default function PartnerProjectDetailsPage() {
             <motion.div
                 initial={{ opacity: 0, x: 10 }}
                 animate={{ opacity: 1, x: 0 }}
-                className="-mx-4 sm:-mx-6 -mt-4 sm:-mt-6"
+                className=""
             >
               <ProjectWorkflow project={project}  />
             </motion.div>

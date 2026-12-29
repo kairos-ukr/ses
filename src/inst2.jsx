@@ -3,11 +3,12 @@
 //
 //  Усі об'єкти завантажуються одним списком, а вигляд, фільтри й
 //  пошук рахуються тут же — без сторінок по 6 карток.
-//   • Воронка — колонки макроетапів; у заголовку кВт і медіана днів на
-//     етапі. Картка, що стоїть на етапі понад 30 днів, має червону рамку.
+//   • Воронка — колонки етапів, на телефоні — один обраний етап
+//     (pages/objects/Board.jsx).
 //   • Таблиця — ті самі об'єкти рядками, сортування кліком по заголовку.
-//   • Вигляди («Мої», «Без руху», «Без вартості»…) — готові набори
-//     фільтрів; свій набір можна зберегти (на цьому пристрої).
+//   • Угорі п'ять головних наборів; решта (дебіторка, без вартості,
+//     компанія, активність…) — у «Фільтрі». Свій набір можна зберегти
+//     (на цьому пристрої).
 //  Вигляд і обраний набір — в адресі (?view=table&v=stale), тож
 //  посиланням можна поділитися.
 // =====================================================================
@@ -17,29 +18,36 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FaProjectDiagram, FaPlus, FaFilter, FaMoneyBillWave, FaTrash, FaHardHat,
-  FaUserFriends, FaUserEdit, FaInfoCircle, FaTimes, FaColumns, FaTable,
-  FaSortUp, FaSortDown, FaBookmark, FaCheck, FaUniversity, FaPause,
-} from "react-icons/fa";
+  FaUserFriends, FaUserEdit, FaInfoCircle, FaTimes,
+  FaSortUp, FaSortDown, FaChevronLeft, FaChevronRight, FaBookmark, FaCheck, FaPause,
+} from "./ui/icons";
 import { supabase } from "./supabaseClient";
 import Layout from "./Layout";
 import { useAuth } from "./AuthProvider";
-import {
-  T, Btn, IconBtn, Chip, Card, Field, Bar, EmptyState, Skeleton, Tip, Modal,
+import { Dots,
+  T, pill, Btn, IconBtn, Chip, Card, Field, EmptyState, Skeleton, Tip, Modal,
   Drawer, Picker, Segmented, SearchInput, useToast, useConfirm, humanError,
 } from "./ui";
 import { STAGE_GROUPS, getStageGroup, normalizeGroupKey } from "./domain/stages";
 import {
   OBJECT_STATUSES, getObjectStatus, getLostReasonLabel, isObjectActive,
-  CURRENCIES, DEFAULT_CURRENCY, formatMoney, COMPANIES, BANKS, getCompany, STATION_TYPES, managerOptions,
+  CURRENCIES, DEFAULT_CURRENCY, formatMoney, COMPANIES, BANKS, STATION_TYPES, managerOptions,
   brigadierOptions, canSeeMoney, isOwnObject,
 } from "./domain/objects";
 import {
   STALE_DAYS, ageTone, median, stageIndex, costOf, paidOf, debtOf, isReceivable,
-  loadActivity, loadReadiness, stationShort, kw,
+  loadActivity, loadReadiness, kw,
 } from "./domain/pipeline";
+import { matchObject, parseQuery, rankObject } from "./domain/objectSearch";
 import { fetchAll } from "./utils/fetchAll";
 import { hasLostDeals, hasMoneyCurrency } from "./utils/features";
 import LostReasonPicker from "./LostReasonPicker";
+import useNewParam from "./ui/useNewParam";
+import { StageName } from "./ui/StagePath";
+import Board, { ageText, objectTitle } from "./pages/objects/Board";
+import PhoneTaken from "./ui/PhoneTaken";
+import { usePhoneOwners, requireFreePhone } from "./utils/clientPhone";
+import { normalizeUaPhone } from "./domain/clients";
 
 // --- CONSTANTS ---
 
@@ -53,11 +61,6 @@ const OBJECT_COLUMNS = [
 
 // Етапи, де показуємо забезпечення матеріалами на картці
 const SUPPLY_STAGES = ['equipment', 'complectation', 'installation'];
-
-// КП без рішення довше за це — на картці кнопка «Втрачено?»
-const LOST_HINT_DAYS = 60;
-
-const BOARD_LIMIT = 20;
 
 // Без руху довше — угода «спляча»: на дошці згорнута внизу колонки
 const SLEEP_DAYS = 60;
@@ -99,16 +102,16 @@ const BASE_FILTER = {
 const sameFilter = (a, b) => Object.keys(BASE_FILTER).every(k => a[k] === b[k]);
 
 const builtinViews = (myId, financeAll = true) => [
-  { key: 'active', label: 'Усі активні', filter: { ...BASE_FILTER } },
-  ...(myId ? [{ key: 'mine', label: 'Мої', filter: { ...BASE_FILTER, mine: true } }] : []),
+  { key: 'active', tab: 'В роботі', label: 'Усі активні', filter: { ...BASE_FILTER } },
+  ...(myId ? [{ key: 'mine', tab: 'Мої', label: 'Мої', filter: { ...BASE_FILTER, mine: true } }] : []),
   { key: 'live', label: 'Живі', filter: { ...BASE_FILTER, activity: 'live' } },
-  { key: 'stale', label: `Без руху понад ${STALE_DAYS} дн`, filter: { ...BASE_FILTER, stale: true } },
+  { key: 'stale', tab: 'Без руху', label: `Без руху понад ${STALE_DAYS} дн`, filter: { ...BASE_FILTER, stale: true } },
   { key: 'sleeping', label: `Сплячі ${SLEEP_DAYS}+ дн`, filter: { ...BASE_FILTER, activity: 'sleeping' } },
   { key: 'nocost', label: financeAll ? 'Без вартості' : 'Мої без вартості', filter: { ...BASE_FILTER, nocost: true } },
   { key: 'debt', label: financeAll ? 'Дебіторка' : 'Моя дебіторка', filter: { ...BASE_FILTER, status: 'all', debt: true } },
   ...COMPANIES.map((c, i) => ({ key: `company${i + 1}`, label: c.short, filter: { ...BASE_FILTER, company: c.key } })),
-  { key: 'completed', label: 'Завершені', filter: { ...BASE_FILTER, status: 'completed' } },
-  { key: 'lost', label: 'Втрачені', filter: { ...BASE_FILTER, status: 'lost' } },
+  { key: 'completed', tab: 'Завершені', label: 'Завершені', filter: { ...BASE_FILTER, status: 'completed' } },
+  { key: 'lost', tab: 'Втрачені', label: 'Втрачені', filter: { ...BASE_FILTER, status: 'lost' } },
 ];
 
 // Свої вигляди — на цьому пристрої (приватне вікно може не дати сховища)
@@ -132,210 +135,7 @@ const PAYMENT_OPTIONS = [
   { v: 'paid', l: 'Сплачено' }, { v: 'overdue', l: 'Борг' },
 ];
 
-const objectTitle = (o) => o.name || o.client?.company_name || o.client?.name || `Об'єкт #${o.custom_id}`;
-
 const fmtDate = (ts) => (ts ? new Date(ts).toLocaleDateString('uk-UA') : '—');
-
-/* ---------------------------------------------------------------------
- *  ДРІБНІ ЧАСТИНИ
- * ------------------------------------------------------------------- */
-
-const ageText = (o, act) => {
-  if (!act) return null;
-  const stage = getStageGroup(o.workflow_stage)?.label || 'етапі';
-  return `На етапі «${stage}» з ${fmtDate(act.stageEnteredAt)}. Остання дія по об'єкту — ${fmtDate(act.lastActivityAt)}.`;
-};
-
-// Етапи продажу: тут угода ще може не відбутися — довго без рішення = «Втрачено?»
-const PRESALE_STAGES = ['tech_review', 'project', 'proposal'];
-
-const COMPANY_CHIP = {
-  accent: 'bg-indigo-50 text-indigo-700 border-indigo-100',
-  ok: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-  warn: 'bg-amber-50 text-amber-800 border-amber-100',
-  info: 'bg-sky-50 text-sky-700 border-sky-100',
-  neutral: 'bg-slate-50 text-slate-600 border-slate-200',
-};
-
-/** Картка у воронці: усе головне видно одразу, без наведення мишкою */
-const BoardCard = ({ o, act, ready, owner, brigadier, onOpen, onLost }) => {
-  const days = act?.stageDays ?? null;
-  // Колір — за «без руху» (днів без жодної дії), а не за днями на етапі: норм немає.
-  // Призупинений об'єкт стоїть свідомо — не підсвічуємо його як «горить»
-  const tone = o.status === 'on_hold' ? 'neutral' : ageTone(act?.idleDays ?? null);
-  const stage = normalizeGroupKey(o.workflow_stage);
-  const cur = o.currency || DEFAULT_CURRENCY;
-  const cost = costOf(o);
-  const paid = paidOf(o);
-  const debt = isReceivable(o) ? debtOf(o) : 0;
-  const company = getCompany(o.working_company);
-  const idle = act?.idleDays ?? null;
-  const meta = [kw(o.capacity_kw), stationShort(o.station_type), o.client?.populated_place].filter(Boolean).join(' · ');
-  const askLost = onLost && PRESALE_STAGES.includes(stage) && o.status !== 'on_hold' && days != null && days > LOST_HINT_DAYS;
-  const daysTone = tone === 'danger' ? 'bg-rose-50 text-rose-700 border-rose-200'
-    : tone === 'warn' ? 'bg-amber-50 text-amber-800 border-amber-200'
-      : 'bg-emerald-50 text-emerald-700 border-emerald-100';
-
-  return (
-    <div
-      role="link"
-      tabIndex={0}
-      onClick={(e) => onOpen(o, e)}
-      onAuxClick={(e) => { if (e.button === 1) onOpen(o, { ...e, ctrlKey: true }); }}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(o, e); }}
-      className={`block bg-white rounded-xl border cursor-pointer transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-200 overflow-hidden
-        ${tone === 'danger' ? 'border-rose-300' : 'border-slate-200 hover:border-slate-300'}`}
-    >
-      <div className="p-2.5 space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className={T.mono}>СЕС-{o.custom_id}</span>
-          {company && (
-            <span className={`h-5 px-2 rounded-full border text-[11px] font-semibold flex items-center whitespace-nowrap ${COMPANY_CHIP[company.tone] || COMPANY_CHIP.neutral}`}>
-              {company.short}
-            </span>
-          )}
-        </div>
-
-        <div className="text-[13.5px] font-semibold text-slate-900 leading-snug break-words">{objectTitle(o)}</div>
-        {meta && <div className="text-[12px] text-slate-500 leading-snug">{meta}</div>}
-        {brigadier && (
-          <div className="text-[12px] text-slate-600 leading-snug flex items-center gap-1.5">
-            <FaHardHat size={10} className="text-slate-400 flex-shrink-0" />
-            <span className="break-words">{brigadier.name}</span>
-          </div>
-        )}
-
-        {/* Гроші: сума угоди, скільки сплачено, банк. Чужі угоди — без сум */}
-        {(cost > 0 || o.bank === 'Так') && (
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            {cost > 0 ? (
-              <span className="text-[13px] font-bold text-slate-900 tabular-nums">
-                {formatMoney(cost, cur)}
-                {paid > 0 && <span className="ml-1.5 text-[11.5px] font-semibold text-emerald-700">{Math.min(100, Math.round((paid / cost) * 100))}% спл.</span>}
-              </span>
-            ) : o._moneyHidden ? <span /> : o.no_cost
-              ? <span className="text-[12px] text-slate-500">вартість не вноситься</span>
-              : <span className="text-[12px] text-amber-700">вартість не вказана</span>}
-            {o.bank === 'Так' && (
-              <span className="h-5 px-2 rounded-full border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 flex items-center gap-1 whitespace-nowrap">
-                <FaUniversity size={9} /> {o.bank_name || 'банк'}
-              </span>
-            )}
-          </div>
-        )}
-
-        {ready != null && (
-          <div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
-              <span>Матеріали</span><b className="tabular-nums text-slate-700">{ready}%</b>
-            </div>
-            <Bar segments={[{ pct: ready, tone: ready >= 100 ? 'ok' : ready >= 50 ? 'info' : 'warn' }]} />
-          </div>
-        )}
-
-        {(o.status === 'on_hold' || debt > 0 || (idle != null && idle > STALE_DAYS)) && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {o.status === 'on_hold' && <Chip tone="warn">Пауза</Chip>}
-            {debt > 0 && <Chip tone="danger">борг {formatMoney(debt, cur)}</Chip>}
-            {idle != null && idle > STALE_DAYS && o.status !== 'on_hold' && <Chip tone="neutral">без руху {idle} дн</Chip>}
-          </div>
-        )}
-      </div>
-
-      {/* Відповідальний повністю + скільки днів на етапі */}
-      <div className="px-2.5 py-2 border-t border-slate-100 bg-slate-50/60 flex items-center gap-2">
-        <span className={`text-[12.5px] min-w-0 flex-1 leading-tight break-words ${owner?.name ? 'font-semibold text-slate-700' : 'text-slate-400'}`}>
-          {owner?.name || 'Не призначено'}
-        </span>
-        <Tip text={ageText(o, act)}>
-          <span className={`h-6 px-2 rounded-md border text-[11.5px] font-bold tabular-nums flex items-center whitespace-nowrap ${o.status === 'on_hold' ? 'bg-slate-50 text-slate-500 border-slate-200' : daysTone}`}>
-            {days == null ? 'новий' : `${days} дн`}
-          </span>
-        </Tip>
-      </div>
-
-      {askLost && (
-        <div className="px-2.5 py-2 border-t border-amber-100 bg-amber-50/70 flex items-center justify-between gap-2">
-          <span className="text-[12px] text-amber-800 leading-tight">Без рішення {days} дн</span>
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onLost(o); }}
-            className="h-7 px-2.5 rounded-lg border border-rose-200 bg-white text-[12px] font-bold text-rose-700 hover:bg-rose-50 whitespace-nowrap"
-          >
-            Втрачено?
-          </button>
-        </div>
-      )}
-    </div>
-  );
-};
-
-/** Колонка етапу у воронці */
-const BoardColumn = ({ col, activity, readiness, ownerOf, brigadierOf, onOpen, onLost }) => {
-  const [limit, setLimit] = useState(BOARD_LIMIT);
-  const [showSleeping, setShowSleeping] = useState(false);
-  const { group, items, live, sleeping } = col;
-  const medTone = 'neutral';   // медіана днів на етапі — лише довідка, без «норми»
-  return (
-    <div className="w-[272px] flex-shrink-0 flex flex-col min-h-0 bg-slate-200/60 rounded-xl snap-start">
-      <div className="px-3 pt-2.5 pb-2 flex-none">
-        <div className="flex items-center gap-2">
-          <span className="text-[14px] font-bold text-slate-800 truncate">{group.label}</span>
-          <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-white text-[11.5px] font-bold text-slate-600 flex items-center justify-center tabular-nums">{items.length}</span>
-        </div>
-        <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-slate-500 tabular-nums">
-          <span>{col.kw ? `${col.kw.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} кВт` : '0 кВт'}</span>
-          {col.med != null && (
-            <Tip text="Медіана: половина об'єктів колонки стоїть на етапі менше цього, половина — більше.">
-              <span className={medTone === 'danger' ? 'text-rose-600 font-semibold' : medTone === 'warn' ? 'text-amber-700 font-semibold' : ''}>
-                мед. {col.med} дн
-              </span>
-            </Tip>
-          )}
-        </div>
-      </div>
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-2 pb-2 space-y-2">
-        {live.slice(0, limit).map(o => (
-          <BoardCard
-            key={o.custom_id}
-            o={o}
-            act={activity[o.custom_id]}
-            ready={readiness[o.custom_id]}
-            owner={ownerOf(o)}
-            brigadier={brigadierOf(o)}
-            onOpen={onOpen}
-            onLost={onLost}
-          />
-        ))}
-        {live.length > limit && (
-          <button
-            type="button"
-            onClick={() => setLimit(l => l + BOARD_LIMIT)}
-            className="w-full h-9 rounded-lg text-[12.5px] font-semibold text-slate-600 hover:bg-white/70 transition-colors"
-          >
-            Показати ще {live.length - limit}
-          </button>
-        )}
-        {/* Сплячі (довго без руху) і на паузі — внизу, згорнуті */}
-        {sleeping.length > 0 && (
-          <>
-            <button type="button" onClick={() => setShowSleeping(v => !v)}
-              className="w-full h-9 px-3 rounded-lg border border-dashed border-slate-300 bg-white/50 text-[12.5px] font-semibold text-slate-500 hover:bg-white flex items-center justify-between">
-              <span>Сплячі й на паузі · {sleeping.length}</span>
-              <span className="text-[11.5px]">{showSleeping ? 'сховати' : 'показати'}</span>
-            </button>
-            {showSleeping && sleeping.map(o => (
-              <div key={o.custom_id} className="opacity-80">
-                <BoardCard o={o} act={activity[o.custom_id]} ready={readiness[o.custom_id]} owner={ownerOf(o)} brigadier={brigadierOf(o)} onOpen={onOpen} onLost={onLost} />
-              </div>
-            ))}
-          </>
-        )}
-        {items.length === 0 && <div className="py-6 text-center text-[12px] text-slate-400">Порожньо</div>}
-      </div>
-    </div>
-  );
-};
 
 // --- MAIN PAGE ---
 export default function ProjectsPage() {
@@ -380,6 +180,8 @@ export default function ProjectsPage() {
 
     const [showInlineClientForm, setShowInlineClientForm] = useState(false);
     const [inlineClient, setInlineClient] = useState({ name: '', company_name: '', phone: '' });
+
+    const phoneOwners = usePhoneOwners(showInlineClientForm ? inlineClient.phone : '');
 
     const [clients, setClients] = useState([]);
     const [employees, setEmployees] = useState([]);
@@ -509,16 +311,15 @@ export default function ProjectsPage() {
         return true;
     }, [activity, myEmployeeId]);
 
-    const searched = useMemo(() => {
-        const q = searchTerm.trim().toLowerCase().replace(/^сес-?/, '');
-        if (!q) return shown;
-        return shown.filter(o => [
-            o.custom_id, o.name, o.client?.name, o.client?.company_name, o.client?.populated_place,
-            o.client?.phone, o.working_company, o.notes,
-        ].some(v => v != null && String(v).toLowerCase().includes(q)));
-    }, [shown, searchTerm]);
+    const query = useMemo(() => parseQuery(searchTerm), [searchTerm]);
+    const searched = useMemo(() => (query
+        ? shown.filter(o => matchObject(o, query, [ownerOf(o)?.name, brigadierOf(o)?.name]))
+        : shown), [shown, query, ownerOf, brigadierOf]);
 
-    const visible = useMemo(() => searched.filter(o => matches(o, filter)), [searched, filter, matches]);
+    const inFilter = useMemo(() => searched.filter(o => matches(o, filter)), [searched, filter, matches]);
+    // Шукали, а в обраному наборі такого немає — показуємо серед усіх об'єктів
+    const elsewhere = !!query && inFilter.length === 0 && searched.length > 0;
+    const visible = elsewhere ? searched : inFilter;
 
     const counts = useMemo(() => {
         const c = {};
@@ -564,7 +365,7 @@ export default function ProjectsPage() {
         writeViews(next);
         setNaming(null);
         setParam('v', v.key);
-        toast(`Вигляд «${label}» збережено`);
+        toast(`Набір «${label}» збережено`);
     };
 
     const removeView = (key) => {
@@ -608,6 +409,24 @@ export default function ProjectsPage() {
             };
         });
     }, [visible, activity, boardOrder]);
+
+    // Знайдене по черзі: найточніший збіг перший, далі — як стоять у воронці
+    const hits = useMemo(() => (query
+        ? columns.flatMap(c => [...c.live, ...c.sleeping])
+            .map((o, i) => ({ id: o.custom_id, rank: rankObject(o, query), i }))
+            .sort((a, b) => b.rank - a.rank || a.i - b.i).map(x => x.id)
+        : []), [columns, query]);
+    const [hit, setHit] = useState({ q: '', at: 0, tick: 0, pin: false });
+    const hitAt = hit.q === searchTerm && hit.at < hits.length ? hit.at : 0;
+    const find = useMemo(() => ({ id: hits[hitAt] ?? null, tick: hit.tick, pin: hit.pin && hit.q === searchTerm }), [hits, hitAt, hit, searchTerm]);
+    const stepHit = (d, pin = false) => setHit(h => ({ q: searchTerm, at: hits.length ? (hitAt + d + hits.length) % hits.length : 0, tick: h.tick + 1, pin }));
+    // Enter: на телефоні ховає клавіатуру й розгортає воронку, на комп'ютері — до наступного
+    const onSearchKey = (e) => {
+        if (e.key !== 'Enter' || !hits.length) return;
+        e.preventDefault();
+        if (window.matchMedia('(min-width: 1024px)').matches) stepHit(e.shiftKey ? -1 : 1);
+        else { e.currentTarget.blur(); stepHit(0, true); }
+    };
 
     const openObject = useCallback((o, e) => {
         const to = `/project/${o.custom_id}`;
@@ -751,8 +570,9 @@ export default function ProjectsPage() {
                 const payload = {
                     name,
                     company_name: (inlineClient.company_name || '').trim() || null,
-                    phone: (inlineClient.phone || '').trim() || null,
+                    phone: normalizeUaPhone(inlineClient.phone) || null,
                 };
+                await requireFreePhone(payload.phone);
 
                 const { data: created, error: createErr } = await supabase
                     .from('clients')
@@ -825,19 +645,20 @@ export default function ProjectsPage() {
         }
     };
 
+    // «Створити → Новий об'єкт» з верхньої панелі
+    useNewParam(handleAddProject, { ready: !loading, allowed: canAdd });
+
     const clientOptions = clients.map(c => ({ id: c.custom_id, label: `${c.company_name || c.name} · ID ${c.custom_id}` }));
     // Відповідальний за угоду — менеджер (офіс і вище), монтажників тут не показуємо
     const employeeOptions = managerOptions(employees, formData.responsible_emp_id);
 
     /* ---------------- ВІДОБРАЖЕННЯ ---------------- */
 
-    const chipBtn = (on, tone = 'indigo') => `px-2.5 h-8 sm:h-7 rounded-lg text-[12px] font-semibold transition-colors whitespace-nowrap ${on
-        ? (tone === 'indigo' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700')
-        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`;
+    const chipBtn = (on) => pill(on, 'h-9 sm:h-8 px-2.5 text-[12.5px]');
 
     const sortTh = (k, children, className = '') => (
         <th key={k} className={`${T.th} ${className}`}>
-            <button type="button" onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-800">
+            <button type="button" onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 hover:text-slate-800">
                 {children}
                 {sort.key === k && (sort.dir === 'asc' ? <FaSortUp size={10} /> : <FaSortDown size={10} />)}
             </button>
@@ -848,7 +669,7 @@ export default function ProjectsPage() {
         <div className={`${T.card} lg:h-full flex flex-col lg:min-h-0 overflow-hidden`}>
             <div className="lg:flex-1 lg:min-h-0 lg:overflow-auto custom-scrollbar">
                 {/* Телефон і планшет: картка на об'єкт — усі цифри видно без гортання вбік */}
-                <ul className="lg:hidden divide-y divide-slate-100">
+                <ul className="lg:hidden divide-y divide-slate-200/70">
                     {sorted.slice(0, tableLimit).map(o => {
                         const act = activity[o.custom_id];
                         const stage = getStageConfig(o.workflow_stage);
@@ -862,7 +683,7 @@ export default function ProjectsPage() {
                                     <div className="min-w-0 flex-1">
                                         <div className="text-[14px] font-semibold text-slate-900 leading-snug break-words">{objectTitle(o)}</div>
                                         <div className="text-[12px] text-slate-500">
-                                            СЕС-{o.custom_id}{o.client?.populated_place ? ` · ${o.client.populated_place}` : ''}{owner ? ` · ${owner.name}` : ''}
+                                            <Dots items={[`СЕС-${o.custom_id}`, o.client?.populated_place, owner?.name]} />
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
@@ -874,7 +695,7 @@ export default function ProjectsPage() {
                                     </div>
                                 </div>
                                 <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                                    <Chip tone={stage.tone || 'neutral'}>{stage.label}</Chip>
+                                    <StageName stage={o.workflow_stage} className="mr-1">{stage.label}</StageName>
                                     {(!isObjectActive(o.status) || o.status === 'on_hold') && <Chip tone={status.tone}>{status.short}</Chip>}
                                     {act && isObjectActive(o.status) && (
                                         <Chip tone="neutral">{act.stageDays} дн</Chip>
@@ -908,7 +729,7 @@ export default function ProjectsPage() {
                             <th className={`${T.th} w-px`} />
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-200/70">
                         {sorted.slice(0, tableLimit).map(o => {
                             const act = activity[o.custom_id];
                             const stage = getStageConfig(o.workflow_stage);
@@ -917,26 +738,26 @@ export default function ProjectsPage() {
                             const debt = isReceivable(o) ? debtOf(o) : 0;
                             const owner = ownerOf(o);
                             return (
-                                <tr key={o.custom_id} onClick={(e) => openObject(o, e)} className="hover:bg-slate-50 cursor-pointer">
+                                <tr key={o.custom_id} onClick={(e) => openObject(o, e)} className="group hover:bg-[#fafbff] cursor-pointer">
                                     <td className={`${T.td} max-w-[320px]`}>
-                                        <div className="font-semibold text-slate-900 truncate">{objectTitle(o)}</div>
-                                        <div className="text-[11.5px] text-slate-400 truncate">
-                                            СЕС-{o.custom_id}{o.client?.populated_place ? ` · ${o.client.populated_place}` : ''}
+                                        <div className="font-semibold text-slate-900 break-words group-hover:text-indigo-700">{objectTitle(o)}</div>
+                                        <div className="text-[12px] text-slate-500 break-words">
+                                            <Dots items={[`СЕС-${o.custom_id}`, o.client?.populated_place]} />
                                         </div>
                                     </td>
                                     <td className={T.td}>
                                         <div className="flex items-center gap-1 flex-wrap">
-                                            <Chip tone={stage.tone || 'neutral'}>{stage.label}</Chip>
+                                            <StageName stage={o.workflow_stage} className="mr-1">{stage.label}</StageName>
                                             {!isObjectActive(o.status) || o.status === 'on_hold'
                                                 ? <Chip tone={status.tone}>{status.short}</Chip> : null}
                                         </div>
                                         {o.status === 'lost' && o.lost_reason && (
-                                            <div className="text-[11.5px] text-slate-400 mt-0.5 truncate max-w-[180px]">{getLostReasonLabel(o.lost_reason)}</div>
+                                            <div className="text-[12px] text-slate-500 mt-0.5 break-words max-w-[180px]">{getLostReasonLabel(o.lost_reason)}</div>
                                         )}
                                     </td>
                                     <td className={`${T.td} text-right whitespace-nowrap`}>
                                         {act && isObjectActive(o.status) ? (
-                                            <Tip text={ageText(o, act)}><Chip tone="neutral">{act.stageDays} дн</Chip></Tip>
+                                            <Tip text={ageText(o, act)}><span className="tabular-nums text-slate-600">{act.stageDays} дн</span></Tip>
                                         ) : <span className="text-slate-300">—</span>}
                                     </td>
                                     <td className={`${T.td} text-right tabular-nums hidden lg:table-cell whitespace-nowrap ${ageTone(act?.idleDays) === 'danger' ? 'text-rose-600' : 'text-slate-500'}`}>
@@ -978,21 +799,12 @@ export default function ProjectsPage() {
     );
 
     const renderBoard = () => (
-        // На телефоні колонки займають майже весь екран і гортаються самі; шапка сторінки йде вгору
-        <div className="h-[80dvh] lg:h-full flex gap-3 overflow-x-auto custom-scrollbar pb-1 snap-x">
-            {columns.map(c => (
-                <BoardColumn
-                    key={c.group.key}
-                    col={c}
-                    activity={activity}
-                    readiness={readiness}
-                    ownerOf={ownerOf}
-                    brigadierOf={brigadierOf}
-                    onOpen={openObject}
-                    onLost={lostReady && canEditObj ? (o) => setLostTarget({ o, reason: '', comment: '', error: '' }) : null}
-                />
-            ))}
-        </div>
+        <Board
+            columns={columns} activity={activity} readiness={readiness} ownerOf={ownerOf} brigadierOf={brigadierOf} onOpen={openObject}
+            onLost={lostReady && canEditObj ? (o) => setLostTarget({ o, reason: '', comment: '', error: '' }) : null}
+            stage={params.get('s')} onStage={(k) => setParam('s', k)}
+            searching={!!query} showStatus={elsewhere} find={find}
+        />
     );
 
     return (
@@ -1000,108 +812,90 @@ export default function ProjectsPage() {
             <div className="lg:h-full flex flex-col lg:min-h-0 text-slate-800">
 
                 {/* --- ШАПКА: вигляд, пошук, фільтр, новий об'єкт --- */}
-                <div className="px-3 sm:px-5 pt-4 pb-2.5 flex-none space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight mr-1">Об'єкти</h1>
-                        <div className="inline-flex bg-white rounded-lg p-0.5 border border-slate-200">
-                            {[{ v: 'board', l: 'Воронка', icon: FaColumns }, { v: 'table', l: 'Таблиця', icon: FaTable }].map(o => (
-                                <button
-                                    key={o.v}
-                                    type="button"
-                                    onClick={() => setParam('view', o.v === 'board' ? null : o.v)}
-                                    className={`inline-flex items-center gap-1.5 px-3 h-8 rounded-md text-[12.5px] font-semibold transition-colors
-                                        ${view === o.v ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'}`}
-                                >
-                                    <o.icon size={11} /> {o.l}
-                                </button>
-                            ))}
-                        </div>
-                        {view === 'board' && (
-                            <select value={boardOrder} onChange={e => changeOrder(e.target.value)} aria-label="Порядок карток"
-                                className="h-9 pl-2.5 pr-7 rounded-lg border border-slate-200 bg-white text-[12.5px] font-semibold text-slate-700">
-                                {BOARD_ORDERS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-                            </select>
-                        )}
-                        <div className="flex-1" />
-                        <SearchInput
-                            value={searchTerm}
-                            onChange={setSearchTerm}
-                            placeholder="Номер, назва, клієнт, місто…"
-                            className="w-full sm:w-56 2xl:w-72 order-last sm:order-none"
-                        />
-                        <Btn variant={showFilters || !activeView ? 'primary' : 'outline'} icon={FaFilter} onClick={() => setShowFilters(v => !v)}>
-                            Фільтр
-                        </Btn>
-                        {canAdd && (
-                            <Btn variant="accent" icon={FaPlus} onClick={handleAddProject}>
-                                <span className="hidden sm:inline">Новий об'єкт</span>
-                            </Btn>
-                        )}
-                    </div>
-
-                    {/* Збережені вигляди */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                        {views.map(v => {
-                            const on = activeView?.key === v.key;
-                            const mine = v.key.startsWith('my-');
-                            return (
-                                <span key={v.key} className="relative flex-shrink-0 group">
-                                    <button
-                                        type="button"
-                                        onClick={() => pickView(v)}
-                                        className={`inline-flex items-center gap-1.5 h-8 rounded-full border text-[12.5px] font-semibold transition-colors whitespace-nowrap
-                                            ${mine ? 'pl-3 pr-7' : 'px-3'}
-                                            ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'}`}
-                                    >
-                                        {mine && <FaBookmark size={9} className={on ? 'text-indigo-200' : 'text-slate-400'} />}
-                                        {v.label}
-                                        <span className={`tabular-nums text-[11.5px] ${on ? 'text-indigo-200' : 'text-slate-400'}`}>{loading ? '' : counts[v.key]}</span>
-                                    </button>
-                                    {mine && (
-                                        <button
-                                            type="button"
-                                            onClick={() => removeView(v.key)}
-                                            aria-label={`Видалити вигляд «${v.label}»`}
-                                            title="Видалити вигляд"
-                                            className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center
-                                                ${on ? 'text-indigo-200 hover:bg-white/20' : 'text-slate-400 hover:bg-slate-100'}`}
-                                        >
-                                            <FaTimes size={9} />
-                                        </button>
-                                    )}
+                <div className="px-3 sm:px-7 pt-3 sm:pt-6 pb-4 flex-none space-y-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em] mr-auto">Об'єкти</h1>
+                        <div className="order-last sm:order-none w-full sm:w-auto flex items-center gap-1">
+                            {view === 'board' && hits.length > 1 && (
+                                <span className="order-last sm:order-none flex items-center flex-none text-[13px] text-slate-600 tabular-nums whitespace-nowrap">
+                                    <IconBtn icon={FaChevronLeft} label="Попередній знайдений" onClick={() => stepHit(-1)} />
+                                    <span aria-live="polite">{hitAt + 1} з {hits.length}</span>
+                                    <IconBtn icon={FaChevronRight} label="Наступний знайдений" onClick={() => stepHit(1)} />
                                 </span>
-                            );
-                        })}
-
-                        {!activeView && !filterIsDefault && (naming === null ? (
-                            <button
-                                type="button"
-                                onClick={() => setNaming('')}
-                                className="flex-shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-dashed border-slate-300 text-[12.5px] font-semibold text-slate-500 hover:text-slate-800 hover:border-slate-400"
-                            >
-                                <FaPlus size={9} /> Зберегти вигляд
-                            </button>
-                        ) : (
-                            <span className="flex-shrink-0 inline-flex items-center gap-1 h-8 pl-3 pr-1 rounded-full border border-indigo-300 bg-white">
-                                <input
-                                    autoFocus
-                                    value={naming}
-                                    onChange={e => setNaming(e.target.value)}
-                                    onKeyDown={e => { if (e.key === 'Enter') saveView(); if (e.key === 'Escape') setNaming(null); }}
-                                    placeholder="Назва вигляду"
-                                    className="w-36 text-[12.5px] outline-none bg-transparent"
-                                />
-                                <button type="button" onClick={saveView} aria-label="Зберегти" className="w-6 h-6 rounded-full flex items-center justify-center text-indigo-600 hover:bg-indigo-50"><FaCheck size={10} /></button>
-                                <button type="button" onClick={() => setNaming(null)} aria-label="Скасувати" className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100"><FaTimes size={10} /></button>
-                            </span>
-                        ))}
+                            )}
+                            <SearchInput value={searchTerm} onChange={setSearchTerm} placeholder="Номер, назва, клієнт, телефон…"
+                                onKeyDown={onSearchKey} enterKeyHint="search" className="flex-1 min-w-0 sm:flex-none sm:w-64" />
+                        </div>
+                        {canAdd && <Btn variant="accent" icon={FaPlus} onClick={handleAddProject}>Новий об'єкт</Btn>}
                     </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 border-b border-slate-200">
+                        <div className={`grid ${myEmployeeId ? 'grid-cols-5' : 'grid-cols-4'} sm:flex w-full sm:w-auto`} role="group" aria-label="Які об'єкти показати">
+                            {views.filter(v => v.tab).map(v => {
+                                const on = activeView?.key === v.key;
+                                return (
+                                    <button key={v.key} type="button" title={v.label} onClick={() => pickView(v)} aria-pressed={on}
+                                        className={`relative flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 min-h-[48px] sm:px-3 text-[13px] sm:text-[14px] font-semibold transition-colors ${on ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}>
+                                        <span className="whitespace-nowrap">{v.tab}</span>
+                                        <span className={`tabular-nums ${on ? 'text-indigo-700' : 'font-medium'}`}>{loading ? '…' : counts[v.key]}</span>
+                                        {on && <span aria-hidden="true" className="absolute inset-x-1 sm:inset-x-3 -bottom-px h-[3px] rounded-t bg-indigo-600" />}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto py-2 sm:py-1">
+                            <Segmented value={view} onChange={(v) => setParam('view', v === 'board' ? null : v)} className="mr-auto sm:mr-0"
+                                options={[{ value: 'board', label: 'Воронка' }, { value: 'table', label: 'Таблиця' }]} />
+                            <Btn icon={FaFilter} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>Фільтр</Btn>
+                        </div>
+                    </div>
+
+                    {elsewhere && !loading && <p className="text-[13px] text-slate-600">Серед «{activeView?.tab || activeView?.label || 'за фільтром'}» такого немає — показано з усіх об'єктів</p>}
+
+                    {/* Свої набори й обраний фільтр, якого немає серед вкладок */}
+                    {(customViews.length > 0 || !activeView?.tab) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {views.filter(v => !v.tab && (v.key.startsWith('my-') || v.key === activeView?.key)).map(v => {
+                                const on = activeView?.key === v.key;
+                                const mine = v.key.startsWith('my-');
+                                return (
+                                    <span key={v.key} className={`inline-flex items-center h-9 rounded-lg border text-[13px] font-semibold ${on ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-700'}`}>
+                                        <button type="button" onClick={() => pickView(v)} className="h-full pl-3 pr-1.5 inline-flex items-center gap-1.5">
+                                            {v.label}<span className="tabular-nums opacity-75">{loading ? '' : counts[v.key]}</span>
+                                        </button>
+                                        <button type="button" onClick={() => (mine ? removeView(v.key) : pickView(views[0]))} aria-label={mine ? `Видалити набір «${v.label}»` : 'Зняти фільтр'} title={mine ? 'Видалити набір' : 'Зняти фільтр'}
+                                            className="w-8 h-full flex items-center justify-center opacity-75 hover:opacity-100"><FaTimes size={10} /></button>
+                                    </span>
+                                );
+                            })}
+                            {!activeView && !filterIsDefault && <>
+                                <span className="text-[13px] text-slate-700">За фільтром: <b className="tabular-nums">{visible.length}</b></span>
+                                <Btn size="sm" variant="ghost" icon={FaTimes} onClick={() => pickView(views[0])}>Зняти</Btn>
+                                {naming === null ? <Btn size="sm" icon={FaBookmark} onClick={() => setNaming('')}>Зберегти набір</Btn> : (
+                                    <span className="inline-flex items-center gap-1">
+                                        <input autoFocus value={naming} onChange={e => setNaming(e.target.value)} placeholder="Назва набору" className={`${T.input} !w-44 !h-9`}
+                                            onKeyDown={e => { if (e.key === 'Enter') saveView(); if (e.key === 'Escape') setNaming(null); }} />
+                                        <IconBtn icon={FaCheck} label="Зберегти" onClick={saveView} />
+                                        <IconBtn icon={FaTimes} label="Скасувати" onClick={() => setNaming(null)} />
+                                    </span>
+                                )}
+                            </>}
+                        </div>
+                    )}
 
                     <AnimatePresence>
                         {showFilters && (
                             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                                 <Card className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                                     <div>
+                                        {view === 'board' && (
+                                            <label className="block mb-3">
+                                                <span className={T.label}>Порядок карток</span>
+                                                <select value={boardOrder} onChange={e => changeOrder(e.target.value)} className={`${T.select} mt-1.5`}>
+                                                    {BOARD_ORDERS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+                                                </select>
+                                            </label>
+                                        )}
                                         <span className={T.label}>Статус</span>
                                         <div className="flex flex-wrap gap-1.5 mt-1.5">
                                             {STATUS_OPTIONS.map(s => (
@@ -1121,7 +915,7 @@ export default function ProjectsPage() {
                                         <span className={T.label}>Оплата і компанія</span>
                                         <div className="flex flex-wrap gap-1.5 mt-1.5">
                                             {PAYMENT_OPTIONS.map(s => (
-                                                <button key={s.v} onClick={() => patchFilter({ payment: s.v })} className={chipBtn(filter.payment === s.v, 'green')}>{s.l}</button>
+                                                <button key={s.v} onClick={() => patchFilter({ payment: s.v })} className={chipBtn(filter.payment === s.v)}>{s.l}</button>
                                             ))}
                                         </div>
                                         <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -1167,11 +961,11 @@ export default function ProjectsPage() {
                 </div>
 
                 {/* --- ВОРОНКА / ТАБЛИЦЯ --- */}
-                <div className="lg:flex-1 lg:min-h-0 px-3 sm:px-5 pb-3">
+                <div className={`lg:flex-1 lg:min-h-0 px-3 sm:px-7 lg:pb-4 ${view === 'board' ? '' : 'pb-20'}`}>
                     {loading ? (
                         <div className="h-full flex gap-3 overflow-hidden">
                             {Array.from({ length: 5 }).map((_, i) => (
-                                <div key={i} className="w-[272px] flex-shrink-0 bg-slate-200/60 rounded-xl"><Skeleton rows={6} /></div>
+                                <div key={i} className="w-[82vw] max-w-[320px] sm:w-[284px] flex-shrink-0 bg-canvas-lane rounded-[13px]"><Skeleton rows={6} /></div>
                             ))}
                         </div>
                     ) : visible.length === 0 ? (
@@ -1280,6 +1074,11 @@ export default function ProjectsPage() {
                                                 onChange={(e) => setInlineClient(p => ({ ...p, phone: e.target.value }))} />
                                         </Field>
                                     </div>
+                                    <PhoneTaken owners={phoneOwners} onPick={(c) => {
+                                        handleInputChange('client_id', c.custom_id);
+                                        setShowInlineClientForm(false);
+                                        setInlineClient({ name: '', company_name: '', phone: '' });
+                                    }} />
                                 </div>
                             )}
                         </div>
@@ -1397,7 +1196,7 @@ export default function ProjectsPage() {
                                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                                             {BANKS.slice(0, 6).map(b => (
                                                 <button key={b} type="button" onClick={() => handleInputChange('bank_name', b)}
-                                                    className={`h-7 px-2.5 rounded-full border text-[12px] font-semibold ${formData.bank_name === b ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                                                    className={`h-7 px-2.5 rounded-full border text-[12px] font-semibold ${formData.bank_name === b ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
                                                     {b}
                                                 </button>
                                             ))}

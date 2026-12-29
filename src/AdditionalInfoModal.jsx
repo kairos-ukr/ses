@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FaPaperPlane, FaTimes, FaCommentDots } from "react-icons/fa";
+import { FaPaperPlane, FaTimes, FaCommentDots } from "./ui/icons";
 import { supabase } from "./supabaseClient";
 
 export default function AdditionalInfoModal({ isOpen, onClose, project, currentUser, showToast }) {
@@ -37,7 +37,7 @@ export default function AdditionalInfoModal({ isOpen, onClose, project, currentU
             {isOpen && (
                 <motion.div 
                     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} 
-                    className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
+                    className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] z-[60] flex items-center justify-center p-4"
                     onClick={onClose}
                 >
                     <motion.div 
@@ -61,7 +61,7 @@ export default function AdditionalInfoModal({ isOpen, onClose, project, currentU
                                 value={message}
                                 onChange={(e) => setMessage(e.target.value)}
                                 rows="5"
-                                className="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 outline-none resize-none text-sm"
+                                className="w-full border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 p-3 outline-none resize-none text-sm"
                                 placeholder="Напишіть важливу інформацію тут..."
                             />
                         </div>

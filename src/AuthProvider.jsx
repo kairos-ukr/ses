@@ -236,6 +236,8 @@ export const AuthProvider = ({ children }) => {
     // Гроші всієї компанії: загальна дебіторка, оборот. Решта бачить гроші
     // лише своїх об'єктів (domain/objects.canSeeMoney)
     financeAll: isOffice && canAll('money'),
+    // Керівництво: на «Сьогодні» бачить усю компанію або одну людину на вибір; решта — лише своє
+    isLead: isOffice && (role === 'super_admin' || employee?.access_unrestricted === true || canAll('money')),
     // Прийшла за посиланням «новий пароль» і ще не задала його
     recovery,
     endRecovery: () => setRecovery(false),
@@ -245,7 +247,7 @@ export const AuthProvider = ({ children }) => {
 
   if (loading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-slate-50">
+      <div className="flex h-screen w-full items-center justify-center app-bg">
          <h2 className="text-lg font-medium text-slate-600">Завантаження...</h2>
       </div>
     );

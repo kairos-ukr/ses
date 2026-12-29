@@ -12,12 +12,13 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaLock, FaHardHat, FaUserTie, FaPlus, FaCheck, FaTimes, FaShoppingCart, FaWarehouse } from 'react-icons/fa';
+import { FaLock, FaHardHat, FaUserTie, FaPlus, FaCheck, FaTimes, FaShoppingCart, FaWarehouse } from '../../ui/icons';
 
 import { supabase } from '../../supabaseClient';
 import { useAuth } from '../../AuthProvider';
-import { T, Btn, Picker, Field, Segmented, Skeleton, useToast, humanError, num } from '../../ui';
+import { Dots, glue, T, Btn, Picker, Field, Segmented, Skeleton, useToast, humanError, num } from '../../ui';
 import { isObjectActive } from '../../domain/objects';
+import { unitShort } from '../../domain/nomenclature';
 import { SellFromReserve } from '../ClientDeals';
 
 const fmtDate = (s) => (s ? new Date(s).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' }) : '');
@@ -40,7 +41,7 @@ export default function ItemReserves({ item, stock = [], scopedId = null, canSto
     const [adding, setAdding] = useState(false);
     const [ask, setAsk] = useState(null);     // id резерву, який питаємо «зняти?»
     const [sell, setSell] = useState(null);   // id резерву клієнта, який продаємо
-    const unit = item.unit?.name || 'шт';
+    const unit = unitShort(item.unit?.name);
 
     const load = useCallback(async () => {
         let q = supabase.from('reservations')
@@ -76,7 +77,7 @@ export default function ItemReserves({ item, stock = [], scopedId = null, canSto
 
     return (
         <div className={`${T.cardFlat} overflow-hidden`}>
-            <div className="px-3 py-2 border-b border-slate-100 bg-amber-50/50 flex items-center gap-2">
+            <div className="px-3 py-2 border-b border-slate-200/80 bg-amber-50/50 flex items-center gap-2">
                 <FaLock size={11} className="text-amber-600 flex-shrink-0" />
                 <span className="text-[12.5px] font-bold text-slate-800 mr-auto">
                     Резерв{rows && rows.length > 0 ? ` · ${num(total)} ${unit}` : ''}
@@ -94,7 +95,7 @@ export default function ItemReserves({ item, stock = [], scopedId = null, canSto
             {rows === null ? <div className="p-2"><Skeleton rows={2} /></div> : rows.length === 0 ? (
                 <div className="px-3 py-3 text-[12.5px] text-slate-400">Нічого не зарезервовано</div>
             ) : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-slate-200/70">
                     {rows.map(r => {
                         const isClient = !r.installation && !!r.client;
                         return (
@@ -106,7 +107,7 @@ export default function ItemReserves({ item, stock = [], scopedId = null, canSto
                                     <div className="min-w-0 flex-1 basis-[180px]">
                                         {r.installation ? (
                                             <a href={`#/project/${r.installation.custom_id}`} className="text-[13px] font-bold text-slate-900 hover:text-indigo-700 hover:underline break-words">
-                                                <span className="font-mono text-[11px] text-slate-400 mr-1">СЕС-{r.installation.custom_id}</span>{r.installation.name || "Об'єкт"}
+                                                {glue(r.installation.name) || "Об'єкт"}
                                             </a>
                                         ) : r.client ? (
                                             <a href={`#/clients/${r.client.custom_id}`} className="text-[13px] font-bold text-slate-900 hover:text-indigo-700 hover:underline break-words">
@@ -114,17 +115,18 @@ export default function ItemReserves({ item, stock = [], scopedId = null, canSto
                                             </a>
                                         ) : <span className="text-[13px] font-bold text-slate-900">Невідомо</span>}
                                         <div className="text-[11.5px] text-slate-500 break-words">
-                                            {[
+                                            <Dots items={[
+                                                r.installation && `СЕС-${r.installation.custom_id}`,
                                                 r.installation?.client ? clientName(r.installation.client) : null,
                                                 r.warehouse?.name,
                                                 `з ${fmtDate(r.reserved_at || r.created_at)}`,
                                                 r.author?.name ? `поставив ${r.author.name}` : null,
                                                 r.notes,
-                                            ].filter(Boolean).join(' · ')}
+                                            ]} />
                                         </div>
                                     </div>
                                     <span className="text-[15px] font-black tabular-nums text-amber-700 flex-shrink-0">
-                                        {num(r.left)} <span className="text-[10px] font-bold text-slate-400">{unit}</span>
+                                        {num(r.left)} <span className="text-[12px] font-bold text-slate-400">{unit}</span>
                                     </span>
                                     {canStock && (
                                         <div className="w-full flex flex-wrap items-center justify-end gap-1.5">
@@ -223,7 +225,7 @@ function ReserveForm({ item, unit, free, scopedId, onDone, onCancel }) {
                 <div className="flex flex-wrap gap-1.5">
                     {free.map(s => (
                         <button key={s.id} type="button" onClick={() => setWh(s.id)}
-                            className={`h-9 px-3 rounded-lg border text-[12.5px] font-semibold inline-flex items-center gap-1.5 ${String(wh) === String(s.id) ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
+                            className={`h-9 px-3 rounded-lg border text-[12.5px] font-semibold inline-flex items-center gap-1.5 ${String(wh) === String(s.id) ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'}`}>
                             <FaWarehouse size={10} /> {s.name} · {num(s.available)}
                         </button>
                     ))}

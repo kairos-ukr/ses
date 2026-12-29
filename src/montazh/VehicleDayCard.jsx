@@ -13,16 +13,16 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { FaShuttleVan, FaCamera, FaTimes, FaGasPump, FaTrash } from 'react-icons/fa';
+import { FaShuttleVan, FaCamera, FaTimes, FaGasPump, FaTrash } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { useToast, humanError } from '../ui';
+import { Dots, useToast, humanError } from '../ui';
 import { isoDay, shiftDay, relDay } from './data';
 import { Card, Label, Big, Pill, Segment } from './kit';
 import { driveThumb, isNetworkError } from './report';
 import { PAID_BY, PAID_BY_LABEL, lastOdometer, uploadReceipts, vehicleTitle, uah, kmText, numOf } from '../pages/fleet/fleetData';
 
-const field = 'w-full h-12 px-3 rounded-xl border-2 border-slate-300 bg-white text-[17px] font-bold tabular-nums focus:border-slate-900 outline-none disabled:bg-slate-50';
+const field = 'w-full h-12 px-3 rounded-xl border border-slate-300 bg-white text-[17px] font-bold tabular-nums focus:border-indigo-500 outline-none disabled:bg-slate-50';
 
 /**
  * vehicleId — лише це авто (картка «Транспорт»); без нього — усі авто,
@@ -169,7 +169,7 @@ export default function VehicleDayCard({ who, canWrite, vehicleId = null, embedd
             <div className="flex flex-wrap gap-1.5 mb-2">
                 {vehicles.map(v => (
                     <button key={v.id} type="button" onClick={() => setVid(v.id)}
-                        className={`h-10 px-3 rounded-xl border-2 text-[14px] font-bold ${vid === v.id ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                        className={`h-10 px-3 rounded-xl border text-[14px] font-bold ${vid === v.id ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : 'bg-white border-slate-300 text-slate-800'}`}>
                         {vehicleTitle(v)}
                     </button>
                 ))}
@@ -178,7 +178,7 @@ export default function VehicleDayCard({ who, canWrite, vehicleId = null, embedd
         <div className="flex gap-1.5 mb-2">
             {[today, shiftDay(today, -1)].map(d => (
                 <button key={d} type="button" onClick={() => setDay(d)}
-                    className={`h-10 px-3 rounded-xl border-2 text-[14px] font-bold ${day === d ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                    className={`h-10 px-3 rounded-xl border text-[14px] font-bold ${day === d ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : 'bg-white border-slate-300 text-slate-800'}`}>
                     {relDay(d)}
                 </button>
             ))}
@@ -191,7 +191,7 @@ export default function VehicleDayCard({ who, canWrite, vehicleId = null, embedd
         </label>
         <div className="text-[13px] mt-1 min-h-[18px]">
             {tooLow ? <span className="font-semibold text-rose-600">Менше, ніж останній: {kmText(last.value)}</span>
-                : delta > 0 ? <span className="text-slate-600">за день <b className="text-slate-900">+{kmText(delta)}</b>{delta > 2000 ? <span className="text-amber-700 font-semibold"> · багато — перевірте</span> : null}</span>
+                : delta > 0 ? <span className="text-slate-600"><Dots items={[<>за день <b className="text-slate-900">+{kmText(delta)}</b></>, delta > 2000 && <span className="text-amber-700 font-semibold">багато — перевірте</span>]} /></span>
                     : last ? <span className="text-slate-500">останній: {kmText(last.value)}, {relDay(last.date).toLowerCase()}</span> : null}
         </div>
 
@@ -218,7 +218,7 @@ export default function VehicleDayCard({ who, canWrite, vehicleId = null, embedd
                     <div className="flex flex-wrap gap-1.5">
                         {PAID_BY.map(p => (
                             <button key={p.value} type="button" onClick={() => setPaidBy(p.value)} aria-pressed={paidBy === p.value}
-                                className={`h-11 px-3 rounded-xl border-2 text-[14px] font-bold ${paidBy === p.value ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>
+                                className={`h-11 px-3 rounded-xl border text-[14px] font-bold ${paidBy === p.value ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : 'bg-white border-slate-300 text-slate-700'}`}>
                                 {p.label}
                             </button>
                         ))}
@@ -235,7 +235,7 @@ export default function VehicleDayCard({ who, canWrite, vehicleId = null, embedd
                             </div>
                         ))}
                         {canWrite && (
-                            <label className="aspect-square rounded-xl border-2 border-dashed border-slate-400 bg-white flex flex-col items-center justify-center gap-1 text-slate-600 cursor-pointer">
+                            <label className="aspect-square rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center gap-1 text-slate-600 cursor-pointer">
                                 <FaCamera size={20} />
                                 <span className="text-[12.5px] font-bold">Чек</span>
                                 <input type="file" accept="image/*" multiple className="hidden" onChange={e => { addPhotos(e.target.files); e.target.value = ''; }} />
@@ -255,19 +255,19 @@ export default function VehicleDayCard({ who, canWrite, vehicleId = null, embedd
         {fuelRows.length > 0 && (
             <ul className="mt-2.5">
                 {fuelRows.map((r, i) => (
-                    <li key={r.id} className={`flex items-center gap-2.5 py-2 ${i ? 'border-t border-slate-100' : ''}`}>
+                    <li key={r.id} className={`flex items-center gap-2.5 py-2 ${i ? 'border-t border-slate-200/80' : ''}`}>
                         {r.receipt_fids?.[0]
                             ? <img src={driveThumb(r.receipt_fids[0], 120)} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-lg object-cover bg-slate-100 flex-shrink-0" />
                             : <span className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0"><FaGasPump size={14} className="text-slate-500" /></span>}
                         <div className="min-w-0 flex-1 text-[14px]">
                             <b className="text-slate-900 tabular-nums">{uah(r.amount)}</b>
                             {r.liters ? <span className="text-slate-600"> · {String(Number(r.liters)).replace('.', ',')} л</span> : null}
-                            <div className="text-[12.5px] text-slate-500">{relDay(r.expense_date)} · {PAID_BY_LABEL[r.paid_by] || '—'}</div>
+                            <div className="text-[12.5px] text-slate-500"><Dots items={[relDay(r.expense_date), PAID_BY_LABEL[r.paid_by] || '—']} /></div>
                         </div>
                         {r.paid_by === 'own' && (r.reimbursed_at ? <Pill tone="ok">повернуто</Pill> : <Pill tone="warn">повернути</Pill>)}
                         {canWrite && r.expense_date >= shiftDay(today, -1) && !r.reimbursed_at && (
                             <button type="button" onClick={() => removeFuel(r)} aria-label="Прибрати заправку"
-                                className="w-10 h-10 rounded-xl border-2 border-slate-300 flex items-center justify-center text-slate-500 flex-shrink-0"><FaTrash size={12} /></button>
+                                className="w-10 h-10 rounded-xl border border-slate-300 flex items-center justify-center text-slate-500 flex-shrink-0"><FaTrash size={12} /></button>
                         )}
                     </li>
                 ))}

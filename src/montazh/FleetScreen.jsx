@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaArrowLeft } from 'react-icons/fa';
+import { FaArrowLeft } from '../ui/icons';
 
 import { useAuth } from '../AuthProvider';
 import { useMontazh } from './data';
@@ -22,7 +22,7 @@ export default function FleetScreen() {
     const navigate = useNavigate();
     const back = (
         <button type="button" onClick={() => navigate('/m/me')} aria-label="Назад"
-            className="h-11 w-11 rounded-xl border-2 border-slate-300 bg-white flex items-center justify-center text-slate-700 flex-shrink-0">
+            className="h-11 w-11 rounded-xl border border-slate-300 bg-white flex items-center justify-center text-slate-700 flex-shrink-0">
             <FaArrowLeft size={14} />
         </button>
     );

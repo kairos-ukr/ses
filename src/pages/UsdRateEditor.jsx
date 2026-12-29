@@ -12,7 +12,7 @@
 // =====================================================================
 
 import React, { useState } from 'react';
-import { FaDollarSign, FaPen, FaUniversity, FaCheck, FaTimes } from 'react-icons/fa';
+import { FaDollarSign, FaPen, FaUniversity, FaCheck, FaTimes } from '../ui/icons';
 import { useAuth } from '../AuthProvider';
 import { T, Btn, IconBtn, Tip, useToast, humanError } from '../ui';
 import { useUsdRate, saveUsdRate, fetchNbuRate } from '../utils/settings';
@@ -89,7 +89,7 @@ export default function UsdRateEditor({ compact = false }) {
 
     return (
         <div className={`${T.card} p-4 space-y-3`}>
-            <h2 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2">
+            <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2">
                 <FaDollarSign size={13} className="text-emerald-600" /> Поточний курс долара
                 <Tip width={300} text="Курс тепер свій у кожної угоди: нова угода бере цей поточний курс у момент створення й далі тримає свій — зміна поточного курсу старих угод не чіпає. Змінити курс угоди — в картці об'єкта («Редагувати» → «Гроші угоди»). Ще цей курс підставляється в платежі й продажі без об'єкта." />
             </h2>

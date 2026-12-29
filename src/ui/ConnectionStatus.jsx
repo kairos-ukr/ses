@@ -7,7 +7,7 @@
 // =====================================================================
 
 import React, { useEffect, useState } from 'react';
-import { FaWifi } from 'react-icons/fa';
+import { FaWifi } from './icons';
 
 const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
 
@@ -45,10 +45,10 @@ export default function ConnectionStatus() {
       className="fixed inset-x-0 z-[300] pointer-events-none px-3 flex justify-center"
       style={{ top: 'max(8px, env(safe-area-inset-top))' }}
     >
-      <div className={`flex items-center gap-2 px-3.5 py-2 rounded-full shadow-lg text-[13px] font-bold text-white ${online ? 'bg-emerald-600' : 'bg-slate-900'}`}>
+      <div className={`flex items-center gap-2 px-3.5 py-2 rounded-xl shadow-lg border bg-white text-[13px] font-semibold ${online ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'}`}>
         <span className="relative shrink-0">
           <FaWifi size={13} className={online ? '' : 'opacity-60'} />
-          {!online && <span className="absolute -inset-0.5 flex items-center justify-center"><span className="block w-[18px] h-[2px] bg-rose-400 rotate-45 rounded" /></span>}
+          {!online && <span className="absolute -inset-0.5 flex items-center justify-center"><span className="block w-[18px] h-[2px] bg-rose-600 rotate-45 rounded" /></span>}
         </span>
         <span className="leading-tight">{online ? 'Звʼязок відновлено' : offlineText}</span>
       </div>

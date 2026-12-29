@@ -16,7 +16,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
     FaCheck, FaExclamationTriangle, FaTimes, FaInfoCircle, FaSearch,
     FaChevronLeft, FaChevronRight, FaChevronDown, FaPlus, FaUserTie,
-} from 'react-icons/fa';
+} from './icons';
 
 /* =====================================================================
  *  ТОКЕНИ
@@ -25,9 +25,9 @@ import {
 
 export const T = {
     // Поверхні
-    card: 'bg-white border border-slate-200 rounded-xl',
+    card: 'bg-white border border-slate-200 rounded-xl shadow-sm',
     cardFlat: 'bg-white border border-slate-200 rounded-lg',
-    inset: 'bg-slate-50 border border-slate-200 rounded-lg',
+    inset: 'bg-slate-50 border border-slate-200/70 rounded-lg',
 
     // Відступи — три щільності, більше не вигадуємо
     padTight: 'p-2.5',
@@ -35,38 +35,58 @@ export const T = {
     padLoose: 'p-5',
 
     // Текст
-    h1: 'text-base font-bold text-slate-900 tracking-tight',
-    h2: 'text-sm font-bold text-slate-900',
-    // Підпис поля: звичайний регістр і 11.5px — читається й на телефоні під сонцем
-    label: 'text-[11.5px] font-semibold text-slate-500',
+    h1: 'text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em]',
+    h2: 'text-[16px] leading-snug font-bold text-slate-900 tracking-[-0.015em]',
+    // Підпис поля: звичайний регістр і 12.5px — читається й на телефоні під сонцем
+    label: 'text-[12.5px] font-medium text-slate-600',
     body: 'text-[13px] text-slate-700',
     dim: 'text-[11px] text-slate-500',
-    mono: 'font-mono text-[11px] tracking-wide text-slate-500',
-    num: 'font-black tabular-nums text-slate-900',
+    mono: 'text-[12px] tabular-nums text-slate-500',
+    num: 'font-bold tabular-nums text-slate-900',
 
     // Поля вводу — 16px на дотикових екранах ставить index.css, тут лише вигляд
-    input: 'w-full px-3 h-10 bg-white border border-slate-300 rounded-lg text-[13px] text-slate-800 ' +
-        'outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-colors ' +
+    input: 'w-full px-3 h-10 bg-white border border-slate-300 rounded-lg text-[13.5px] text-slate-800 ' +
+        'outline-none hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 transition-colors ' +
         'placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-400',
-    select: 'w-full px-3 h-10 bg-white border border-slate-300 rounded-lg text-[13px] font-semibold text-slate-800 ' +
-        'outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-colors cursor-pointer',
+    select: 'w-full px-3 h-10 bg-white border border-slate-300 rounded-lg text-[13.5px] font-medium text-slate-700 ' +
+        'outline-none hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 transition-colors cursor-pointer',
 
     // Рядки таблиці
-    th: 'px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 bg-slate-50 whitespace-nowrap',
-    td: 'px-3 py-2 text-[13px] text-slate-700 align-middle',
+    th: 'px-3.5 py-2.5 text-[12.5px] font-medium text-slate-500 bg-[#f9faff] whitespace-nowrap',
+    // Шапка списку-таблиці (коли рядки зроблено сіткою, а не <table>)
+    head: 'px-5 py-2.5 bg-[#f9faff] border-b border-slate-200 text-[12.5px] font-medium text-slate-500',
+    // Смуга-роздільник групи всередині списку
+    band: 'px-5 py-2.5 bg-[#f4f6fc] border-b border-slate-200/80 text-[13.5px] font-semibold text-slate-800',
+    td: 'px-3.5 py-2.5 text-[13px] text-slate-700 align-middle',
 
     // Мінімальна зона дотику на мобільному
     tap: 'min-h-[44px]',
+
+    // Вкладки під заголовком: підкреслена активна
+    tabs: 'flex flex-wrap gap-x-6 border-b border-slate-200',
+
+    // Текстова дія в кутку картки («Усі файли», «Календар»)
+    link: 'inline-flex items-center gap-1.5 text-[13px] font-medium text-indigo-600 hover:text-indigo-700 hover:underline underline-offset-[3px]',
 };
+
+/** Кнопка-фільтр: вибрана — світле тло й кольоровий текст, без темних плям */
+export const pill = (on, size = 'h-9 px-3 text-[13px]') => `${size} rounded-lg border font-medium transition-colors ${on
+    ? 'bg-indigo-50 border-indigo-200 text-indigo-700 font-semibold'
+    : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-slate-800'}`;
+
+/** Вкладка під заголовком (разом із T.tabs) */
+export const tab = (on) => `relative -mb-px inline-flex items-center gap-1.5 min-h-[42px] border-b-2 text-[14px] whitespace-nowrap transition-colors ${on
+    ? 'border-indigo-600 text-indigo-700 font-semibold'
+    : 'border-transparent text-slate-500 font-medium hover:text-slate-800'}`;
 
 /* Кольори станів — семантика, не декорація. */
 export const TONE = {
-    neutral: { chip: 'bg-slate-100 text-slate-600 border-slate-200', text: 'text-slate-600', bar: 'bg-slate-300' },
-    ok: { chip: 'bg-emerald-50 text-emerald-700 border-emerald-200', text: 'text-emerald-700', bar: 'bg-emerald-500' },
-    warn: { chip: 'bg-amber-50 text-amber-700 border-amber-200', text: 'text-amber-700', bar: 'bg-amber-500' },
-    danger: { chip: 'bg-rose-50 text-rose-700 border-rose-200', text: 'text-rose-700', bar: 'bg-rose-500' },
-    info: { chip: 'bg-sky-50 text-sky-700 border-sky-200', text: 'text-sky-700', bar: 'bg-sky-500' },
-    accent: { chip: 'bg-indigo-50 text-indigo-700 border-indigo-200', text: 'text-indigo-700', bar: 'bg-indigo-500' },
+    neutral: { chip: 'bg-slate-100 text-slate-600 border-transparent', text: 'text-slate-600', bar: 'bg-slate-300' },
+    ok: { chip: 'bg-emerald-50 text-emerald-700 border-transparent', text: 'text-emerald-700', bar: 'bg-emerald-500' },
+    warn: { chip: 'bg-amber-50 text-amber-700 border-transparent', text: 'text-amber-700', bar: 'bg-amber-500' },
+    danger: { chip: 'bg-rose-50 text-rose-700 border-transparent', text: 'text-rose-700', bar: 'bg-rose-500' },
+    info: { chip: 'bg-sky-50 text-sky-700 border-transparent', text: 'text-sky-700', bar: 'bg-sky-500' },
+    accent: { chip: 'bg-indigo-50 text-indigo-700 border-transparent', text: 'text-indigo-700', bar: 'bg-indigo-500' },
 };
 
 /* =====================================================================
@@ -79,10 +99,10 @@ const ToastCtx = createContext(() => { });
 export const useToast = () => useContext(ToastCtx);
 
 const TOAST_TONE = {
-    success: { bg: 'bg-emerald-600', Icon: FaCheck },
-    error: { bg: 'bg-rose-600', Icon: FaExclamationTriangle },
-    warning: { bg: 'bg-amber-500', Icon: FaExclamationTriangle },
-    info: { bg: 'bg-slate-800', Icon: FaInfoCircle },
+    success: { box: 'border-emerald-200 text-emerald-800', mark: 'bg-emerald-50 text-emerald-700', Icon: FaCheck },
+    error: { box: 'border-rose-200 text-rose-800', mark: 'bg-rose-50 text-rose-700', Icon: FaExclamationTriangle },
+    warning: { box: 'border-amber-200 text-amber-800', mark: 'bg-amber-50 text-amber-700', Icon: FaExclamationTriangle },
+    info: { box: 'border-slate-200 text-slate-800', mark: 'bg-indigo-50 text-indigo-700', Icon: FaInfoCircle },
 };
 
 export const ToastProvider = ({ children }) => {
@@ -110,19 +130,19 @@ export const ToastProvider = ({ children }) => {
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, scale: .97 }}
                                 transition={{ duration: .18 }}
-                                className={`${cfg.bg} text-white rounded-xl shadow-xl px-3.5 py-3 flex items-center gap-3 pointer-events-auto`}
+                                className={`bg-white border ${cfg.box} rounded-xl shadow-xl px-3 py-2.5 flex items-center gap-3 pointer-events-auto`}
                             >
-                                <cfg.Icon className="flex-shrink-0" size={14} />
+                                <span className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${cfg.mark}`}><cfg.Icon size={14} /></span>
                                 <span className="font-semibold text-[13px] leading-snug flex-1">{t.message}</span>
                                 {t.action && (
                                     <button
                                         onClick={() => { t.action.onClick(); drop(t.id); }}
-                                        className="text-[11px] font-black uppercase tracking-wider bg-white/20 hover:bg-white/30 px-2.5 py-1.5 rounded-lg transition-colors flex-shrink-0"
+                                        className="text-[12.5px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg transition-colors flex-shrink-0"
                                     >
                                         {t.action.label}
                                     </button>
                                 )}
-                                <button onClick={() => drop(t.id)} className="text-white/70 hover:text-white flex-shrink-0">
+                                <button onClick={() => drop(t.id)} aria-label="Закрити" className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-600 flex-shrink-0">
                                     <FaTimes size={12} />
                                 </button>
                             </motion.div>
@@ -139,29 +159,31 @@ export const ToastProvider = ({ children }) => {
  * ===================================================================== */
 
 const BTN_VARIANTS = {
-    primary: 'bg-slate-900 text-white hover:bg-slate-800 border-slate-900 shadow-sm',
-    accent: 'bg-indigo-600 text-white hover:bg-indigo-700 border-indigo-600 shadow-sm',
-    ok: 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600 shadow-sm',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 border-rose-600 shadow-sm',
-    outline: 'bg-white text-slate-700 hover:bg-slate-50 border-slate-300',
-    soft: 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-transparent',
-    softOk: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200',
-    softWarn: 'bg-amber-50 text-amber-800 hover:bg-amber-100 border-amber-200',
-    softDanger: 'bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200',
+    primary: 'bg-indigo-600 text-white hover:bg-indigo-700 border-indigo-600',
+    // Натиснута кнопка-перемикач (відкрито «Фільтри», «Що показувати»)
+    on: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200',
+    accent: 'bg-indigo-600 text-white hover:bg-indigo-700 border-indigo-600',
+    ok: 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600',
+    danger: 'bg-rose-600 text-white hover:bg-rose-700 border-rose-600',
+    outline: 'bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700 border-slate-300',
+    soft: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-transparent',
+    softOk: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-transparent',
+    softWarn: 'bg-amber-50 text-amber-800 hover:bg-amber-100 border-transparent',
+    softDanger: 'bg-transparent text-slate-500 hover:text-rose-700 hover:bg-rose-50 border-transparent',
     ghost: 'bg-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-800 border-transparent',
 };
 
 const BTN_SIZES = {
-    sm: 'h-8 px-2.5 text-[11px] gap-1.5 rounded-lg',
-    md: 'h-10 px-3.5 text-[12.5px] gap-2 rounded-lg',
-    lg: 'h-12 px-5 text-[14px] gap-2 rounded-xl',
+    sm: 'h-8 px-2.5 text-[12.5px] gap-1.5 rounded-lg',
+    md: 'h-10 px-3.5 text-[13.5px] gap-2 rounded-lg',
+    lg: 'h-12 px-5 text-[14.5px] gap-2 rounded-xl',
 };
 
 export const Btn = ({ variant = 'outline', size = 'md', icon: Icon, children, className = '', ...rest }) => (
     <button
         type="button"
-        className={`inline-flex items-center justify-center border font-bold whitespace-nowrap transition-colors
-            disabled:opacity-50 disabled:cursor-not-allowed
+        className={`inline-flex items-center justify-center border font-semibold whitespace-nowrap transition-colors
+            focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed
             ${BTN_VARIANTS[variant]} ${BTN_SIZES[size]} ${className}`}
         {...rest}
     >
@@ -189,16 +211,29 @@ export const IconBtn = ({ variant = 'ghost', icon: Icon, label, className = '', 
  * ===================================================================== */
 
 export const Chip = ({ tone = 'neutral', icon: Icon, children, className = '' }) => (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11.5px] font-semibold leading-[18px] whitespace-nowrap ${TONE[tone].chip} ${className}`}>
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[12px] font-medium leading-[18px] whitespace-nowrap ${TONE[tone].chip} ${className}`}>
         {Icon && <Icon size={10} />}{children}
     </span>
 );
+
+/** Число тримається своєї одиниці («14 дн»), коротке слово — наступного («у Києві») */
+export const glue = (v) => (typeof v !== 'string' ? v : v.trim().replace(/ {2,}/g, ' ')
+    .replace(/(\d) (?=[^\s\d]{1,8}(\s|$|[.,;)]))/g, '$1\u00a0')
+    .replace(/(^|\s)([а-яіїєґ]{1,2}) (?=\S)/gi, '$1$2\u00a0')
+    .replace(/ (\S{1,3})$/, '\u00a0$1'));
+
+/** Рядок «одне · друге · третє» (items — частини, text — готовий рядок із «·»): порожнє пропускає, переносить цілими частинами, без крапок на краю */
+export const Dots = ({ items, text, className = '' }) => {
+    if (text != null && typeof text !== 'string') return text;   // уже готовий вміст, не рядок
+    const list = (items || String(text || '').split(' · ')).filter(Boolean);
+    return list.length ? <span className={`dots ${className}`}>{list.map((v, i) => <span key={i}>{glue(v)}</span>)}</span> : null;
+};
 
 /** Число з підписом. Компактна заміна «плиткам» на пів екрана. */
 export const Metric = ({ label, value, unit, tone = 'neutral', className = '' }) => (
     <div className={`leading-tight ${className}`}>
         <div className={`text-[11px] font-semibold ${tone === 'neutral' ? 'text-slate-500' : TONE[tone].text}`}>{label}</div>
-        <div className={`text-[13px] font-black tabular-nums ${tone === 'neutral' ? 'text-slate-800' : TONE[tone].text}`}>
+        <div className={`text-[14px] font-bold tabular-nums ${tone === 'neutral' ? 'text-slate-800' : TONE[tone].text}`}>
             {value}{unit && <span className="text-[10.5px] font-semibold opacity-60 ml-0.5">{unit}</span>}
         </div>
     </div>
@@ -206,7 +241,7 @@ export const Metric = ({ label, value, unit, tone = 'neutral', className = '' })
 
 /** Смуга покриття: скільки видано / зарезервовано / лишилось. */
 export const Bar = ({ segments, className = '' }) => (
-    <div className={`h-1.5 rounded-full bg-slate-200 overflow-hidden flex ${className}`}>
+    <div className={`h-[5px] rounded-full bg-slate-100 overflow-hidden flex ${className}`}>
         {segments.filter(s => s.pct > 0).map((s, i) => (
             <span key={i} className={`h-full ${TONE[s.tone].bar}`} style={{ width: `${Math.min(100, s.pct)}%` }} />
         ))}
@@ -294,14 +329,17 @@ export const Tip = ({ text, children, className = '', width = 260 }) => {
     const trigger = children ? (
         <span className={`inline-flex ${className}`}>{children}</span>
     ) : (
-        <button
-            type="button"
+        // span, а не button: підказка буває й усередині кнопок-карток
+        <span
+            role="button"
+            tabIndex={0}
             aria-label="Підказка"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(v => !v); }}
-            className={`inline-flex items-center justify-center w-4 h-4 align-middle text-slate-400 hover:text-slate-600 focus:text-slate-600 focus:outline-none rounded-full ${className}`}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setOpen(v => !v); } }}
+            className={`inline-flex items-center justify-center w-4 h-4 align-middle cursor-pointer text-slate-400 hover:text-slate-600 focus:text-slate-600 focus:outline-none rounded-full ${className}`}
         >
             <FaInfoCircle size={12} />
-        </button>
+        </span>
     );
 
     return (
@@ -344,7 +382,7 @@ export const Field = ({ label, hint, required, children, className = '' }) => (
     </label>
 );
 
-export const SearchInput = ({ value, onChange, placeholder = 'Пошук…', className = '' }) => (
+export const SearchInput = ({ value, onChange, placeholder = 'Пошук…', className = '', ...rest }) => (
     <div className={`relative ${className}`}>
         <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={12} />
         <input
@@ -353,19 +391,21 @@ export const SearchInput = ({ value, onChange, placeholder = 'Пошук…', cl
             onChange={e => onChange(e.target.value)}
             placeholder={placeholder}
             className={`${T.input} pl-8`}
+            {...rest}
         />
     </div>
 );
 
 export const Segmented = ({ options, value, onChange, className = '' }) => (
-    <div className={`inline-flex bg-slate-100 rounded-lg p-0.5 border border-slate-200 ${className}`}>
+    <div className={`inline-flex bg-[#e7eaf1] rounded-[10px] p-[3px] ${className}`}>
         {options.map(o => (
             <button
                 key={o.value}
                 type="button"
                 onClick={() => onChange(o.value)}
-                className={`px-3 h-9 sm:h-8 rounded-md text-[11.5px] font-bold transition-colors whitespace-nowrap
-                    ${value === o.value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                aria-pressed={value === o.value}
+                className={`px-3 h-9 sm:h-[33px] rounded-md text-[13px] transition-colors whitespace-nowrap
+                    ${value === o.value ? 'bg-white text-indigo-700 font-semibold shadow' : 'text-slate-600 font-medium hover:text-slate-900'}`}
             >
                 {o.label}
             </button>
@@ -376,7 +416,7 @@ export const Segmented = ({ options, value, onChange, className = '' }) => (
 /** Перемикач «увімкнено / вимкнено» */
 export const Switch = ({ on, onClick, disabled, label }) => (
     <button type="button" role="switch" aria-checked={!!on} aria-label={label} disabled={disabled} onClick={onClick}
-        className={`relative w-11 h-6 rounded-full flex-shrink-0 transition-colors disabled:opacity-50 ${on ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+        className={`relative w-11 h-6 rounded-full flex-shrink-0 transition-colors disabled:opacity-50 ${on ? 'bg-indigo-600' : 'bg-slate-300'}`}>
         <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
     </button>
 );
@@ -509,15 +549,15 @@ export const Picker = ({
                 type="button"
                 disabled={disabled}
                 onClick={() => setOpen(v => !v)}
-                className={`w-full h-10 px-3 border rounded-lg flex items-center justify-between gap-2 text-[13px] transition-colors
-                    focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500
+                className={`w-full min-h-[40px] py-1.5 px-3 border rounded-lg flex items-center justify-between gap-2 text-left text-[13.5px] leading-snug transition-colors
+                    focus:outline-none focus:ring-[3px] focus:ring-indigo-100 focus:border-indigo-500
                     ${disabled
                         ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
                         : 'bg-white border-slate-300 hover:border-indigo-400 cursor-pointer'}`}
             >
-                <span className="flex items-center gap-2 truncate">
-                    {Icon && <Icon size={12} className={selected ? 'text-indigo-500' : 'text-slate-400'} />}
-                    <span className={`truncate ${selected ? 'text-slate-800 font-semibold' : 'text-slate-400'}`}>
+                <span className="flex items-center gap-2 min-w-0">
+                    {Icon && <Icon size={12} className={`flex-shrink-0 ${selected ? 'text-indigo-500' : 'text-slate-400'}`} />}
+                    <span className={`min-w-0 break-words ${selected ? 'text-slate-800 font-medium' : 'text-slate-400'}`}>
                         {selected ? selected.label : placeholder}
                     </span>
                 </span>
@@ -529,7 +569,7 @@ export const Picker = ({
                     <motion.div
                         initial={{ opacity: 0, y: dropUp ? -4 : 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: dropUp ? -4 : 4 }}
                         transition={{ duration: .13 }}
-                        className={`absolute z-[130] w-full bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden flex flex-col max-h-64
+                        className={`absolute z-[130] w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden flex flex-col max-h-64
                             ${dropUp ? 'bottom-full mb-1' : 'mt-1'}`}
                     >
                         <div className="p-1.5 border-b border-slate-100 bg-slate-50 flex-shrink-0">
@@ -552,7 +592,7 @@ export const Picker = ({
                                         ${String(o.id) === String(value) ? 'text-indigo-700 font-bold' : 'text-slate-700'}
                                         ${i === active ? 'bg-indigo-50' : ''}`}
                                 >
-                                    {o.label}
+                                    <Dots text={o.label} />
                                     {o.hint && <span className="block text-[11.5px] font-semibold text-amber-700 mt-0.5">{o.hint}</span>}
                                 </button>
                             )) : !hiddenUntilSearch && (
@@ -593,9 +633,9 @@ export const Picker = ({
 
 export const EmptyState = ({ icon: Icon, title, hint, children }) => (
     <div className="flex-1 flex flex-col items-center justify-center py-12 px-6 text-center">
-        {Icon && <Icon className="text-5xl text-slate-200 mb-3" />}
-        <h3 className="text-sm font-bold text-slate-600">{title}</h3>
-        {hint && <p className="text-[12px] text-slate-400 mt-1 mb-4 max-w-sm leading-relaxed">{hint}</p>}
+        {Icon && <span className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-500 flex items-center justify-center mb-3"><Icon size={19} /></span>}
+        <h3 className="text-[15px] font-semibold text-slate-800">{title}</h3>
+        {hint && <p className="text-[13px] text-slate-500 mt-1 mb-4 max-w-sm leading-relaxed">{hint}</p>}
         {children && <div className="flex flex-wrap gap-2 justify-center mt-1">{children}</div>}
     </div>
 );
@@ -730,7 +770,7 @@ export const Modal = ({
                     // закриває його разом із усім, що людина встигла ввести.
                     onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget; }}
                     onClick={e => { if (e.target === e.currentTarget && downOnBackdrop.current) onClose(); }}
-                    className="fixed inset-0 z-[120] bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 lg:p-6"
+                    className="fixed inset-0 z-[120] bg-[#16244266] backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-4 lg:p-6"
                 >
                     <motion.div
                         ref={boxRef}
@@ -740,7 +780,7 @@ export const Modal = ({
                         animate={isTouch ? { y: 0 } : { opacity: 1, scale: 1, y: 0 }}
                         exit={isTouch ? { y: '100%' } : { opacity: 0, scale: .97, y: 8 }}
                         transition={{ type: 'tween', ease: 'easeOut', duration: isTouch ? .22 : .16 }}
-                        className={`w-full ${SIZES[size]} bg-white rounded-t-2xl sm:rounded-xl shadow-2xl outline-none
+                        className={`w-full ${SIZES[size]} bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl outline-none
                             flex flex-col max-h-[92dvh] sm:max-h-[88vh] lg:max-h-[90vh] overflow-hidden`}
                     >
                         {/* Смужка-«ручка» — підказка, що шухляду можна закрити */}
@@ -748,13 +788,13 @@ export const Modal = ({
                             <span className="w-9 h-1 rounded-full bg-slate-300" />
                         </div>
 
-                        <div className={`px-4 lg:px-6 py-3 lg:py-3.5 border-b border-slate-200 flex items-start justify-between gap-3 flex-none
+                        <div className={`px-4 lg:px-6 py-3.5 lg:py-4 border-b border-slate-200 flex items-start justify-between gap-3 flex-none
                             ${tone === 'neutral' ? 'bg-white' : TONE[tone].chip.replace(/border-\S+/, '')}`}>
                             <div className="min-w-0">
-                                <h2 className={`text-[15px] lg:text-base font-bold leading-tight ${tone === 'neutral' ? 'text-slate-900' : TONE[tone].text}`}>{title}</h2>
-                                {subtitle && <p className="text-[11.5px] lg:text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
+                                <h2 className={`text-[17px] lg:text-[19px] font-bold leading-tight tracking-[-0.02em] ${tone === 'neutral' ? 'text-slate-900' : TONE[tone].text}`}>{title}</h2>
+                                {subtitle && <p className="text-[12.5px] lg:text-[13px] text-slate-500 mt-1 leading-snug">{subtitle}</p>}
                             </div>
-                            <IconBtn variant="soft" icon={FaTimes} label="Закрити (Esc)" onClick={onClose} />
+                            <IconBtn variant="outline" icon={FaTimes} label="Закрити (Esc)" onClick={onClose} />
                         </div>
 
                         {toolbar && (
@@ -766,7 +806,7 @@ export const Modal = ({
                         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 lg:px-6 py-4 lg:py-5">{children}</div>
 
                         {footer && (
-                            <div className="px-4 lg:px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 flex-none pb-safe">
+                            <div className="px-4 lg:px-6 py-3 border-t border-slate-200 bg-[#fafbff] flex items-center justify-end gap-2 flex-none pb-safe">
                                 {submitHint && (
                                     <span className="hidden lg:block mr-auto text-[11px] text-slate-400">
                                         <kbd className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-sans font-bold text-slate-500">Ctrl</kbd>
@@ -865,7 +905,7 @@ export const Drawer = ({
                     transition={{ duration: .15 }}
                     onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget; }}
                     onClick={e => { if (e.target === e.currentTarget && downOnBackdrop.current) onClose(); }}
-                    className="fixed inset-0 z-[120] bg-slate-900/60 backdrop-blur-sm flex justify-end"
+                    className="fixed inset-0 z-[120] bg-[#16244266] backdrop-blur-[3px] flex justify-end"
                 >
                     <motion.div
                         ref={boxRef}
@@ -875,16 +915,16 @@ export const Drawer = ({
                         animate={{ x: 0 }}
                         exit={{ x: '100%' }}
                         transition={{ type: 'tween', ease: 'easeOut', duration: .22 }}
-                        className={`w-full ${DRAWER_SIZES[size]} h-full bg-white shadow-2xl outline-none
+                        className={`w-full ${DRAWER_SIZES[size]} h-full bg-white shadow-2xl outline-none sm:rounded-l-2xl
                             flex flex-col overflow-hidden`}
                     >
-                        <div className={`px-4 lg:px-6 py-3 lg:py-3.5 border-b border-slate-200 flex items-start justify-between gap-3 flex-none
+                        <div className={`px-4 lg:px-6 py-3.5 lg:py-4 border-b border-slate-200 flex items-start justify-between gap-3 flex-none
                             ${tone === 'neutral' ? 'bg-white' : TONE[tone].chip.replace(/border-\S+/, '')}`}>
                             <div className="min-w-0">
-                                <h2 className={`text-[15px] lg:text-base font-bold leading-tight ${tone === 'neutral' ? 'text-slate-900' : TONE[tone].text}`}>{title}</h2>
-                                {subtitle && <p className="text-[11.5px] lg:text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
+                                <h2 className={`text-[17px] lg:text-[19px] font-bold leading-tight tracking-[-0.02em] ${tone === 'neutral' ? 'text-slate-900' : TONE[tone].text}`}>{title}</h2>
+                                {subtitle && <p className="text-[12.5px] lg:text-[13px] text-slate-500 mt-1 leading-snug">{subtitle}</p>}
                             </div>
-                            <IconBtn variant="soft" icon={FaTimes} label="Закрити (Esc)" onClick={onClose} />
+                            <IconBtn variant="outline" icon={FaTimes} label="Закрити (Esc)" onClick={onClose} />
                         </div>
 
                         {toolbar && (
@@ -896,7 +936,7 @@ export const Drawer = ({
                         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 lg:px-6 py-4 lg:py-5">{children}</div>
 
                         {footer && (
-                            <div className="px-4 lg:px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 flex-none pb-safe">
+                            <div className="px-4 lg:px-6 py-3 border-t border-slate-200 bg-[#fafbff] flex items-center justify-end gap-2 flex-none pb-safe">
                                 {submitHint && (
                                     <span className="hidden lg:block mr-auto text-[11px] text-slate-400">
                                         <kbd className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-sans font-bold text-slate-500">Ctrl</kbd>

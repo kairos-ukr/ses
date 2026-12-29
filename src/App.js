@@ -6,6 +6,8 @@ import AccessGate, { RequireAccess } from "./AccessGate";
 import { SearchHost } from "./CommandPalette";
 import { homePath } from "./navigation";
 import ConnectionStatus from "./ui/ConnectionStatus";
+import AppUpdate from "./ui/AppUpdate";
+import { StepTracker } from "./utils/navHistory";
 import PushPrompt from "./ui/PushPrompt";
 
 import AuthPage from "./AuthPage";
@@ -41,7 +43,7 @@ const TodayPage = lazyPage(() => import(/* webpackPrefetch: true */ './TodayPage
 const MontazhApp = lazyPage(() => import(/* webpackPrefetch: true */ './montazh/MontazhApp'));
 const ProjectPage = lazyPage(() => import(/* webpackPrefetch: true */ './inst2'));
 const ProjectDetailsPage = lazyPage(() => import(/* webpackPrefetch: true */ './ProjectDetailsPage'));
-const ClientsPage = lazyPage(() => import('./cli1'));
+const ClientsPage = lazyPage(() => import('./pages/clients/ClientsPage'));
 const ClientDetailsPage = lazyPage(() => import('./ClientDetailsPage'));
 const EmployeesPage = lazyPage(() => import('./MainEmployeesPage'));
 const MicrotasksPage = lazyPage(() => import(/* webpackPrefetch: true */ './microtask'));
@@ -53,10 +55,13 @@ const Admin = lazyPage(() => import('./AdminPanel'));
 const PartnerPage = lazyPage(() => import('./PartnershipPage'));
 const PartnerProjectDetailsPage = lazyPage(() => import('./PartnerProjectDetailsPage'));
 const NomenclaturePage = lazyPage(() => import('./pages/NomenclaturePage'));
-const ProvisioningPage = lazyPage(() => import('./pages/ProvisioningPage'));
 const InventoryWorkspace = lazyPage(() => import('./pages/InventoryWorkspace'));
+const PlanningPage = lazyPage(() => import('./pages/planning/PlanningPage'));
 const LeadsPage = lazyPage(() => import('./LeadsPage'));
 const AnalyticsPage = lazyPage(() => import('./AnalyticsPage'));
+const OffersPage = lazyPage(() => import('./pages/OffersPage'));
+const OfferEditor = lazyPage(() => import('./pages/offers/OfferEditor'));
+const LeadPage = lazyPage(() => import('./pages/leads/LeadPage'));
 const ChangeLogPage = lazyPage(() => import('./ChangeLogPage'));
 const BrigadeReportsPage = lazyPage(() => import('./BrigadeReportsPage'));
 const ResetPasswordPage = lazyPage(() => import('./ResetPasswordPage'));
@@ -77,7 +82,11 @@ export default function App() {
      <ToastProvider>
       <ConfirmProvider>
       <ConnectionStatus />
+      {/* Вийшла нова версія — сторінка оновлюється сама, коли це безпечно */}
+      <AppUpdate />
       <Router>
+       {/* Пам'ятає переходи: «Назад» веде туди, звідки прийшли */}
+       <StepTracker />
        {/* Без входу — на сторінку входу; без підтвердження — екран очікування */}
        <AccessGate>
         <Suspense fallback={<PageLoader />}>
@@ -94,12 +103,15 @@ export default function App() {
           <Route path="/my-day" element={<Navigate to="/m" replace />} />
           <Route path="/admin/changes" element={<RequireAccess section="access"><ChangeLogPage /></RequireAccess>} />
           <Route path="/analytics" element={<RequireAccess section="analytics"><AnalyticsPage /></RequireAccess>} />
+          <Route path="/offers" element={<RequireAccess section="offers"><OffersPage /></RequireAccess>} />
+          <Route path="/offers/:id" element={<RequireAccess section="offers"><OfferEditor /></RequireAccess>} />
           <Route path="/leads" element={<RequireAccess section="leads"><LeadsPage /></RequireAccess>} />
+          <Route path="/leads/:id" element={<RequireAccess section="leads"><LeadPage /></RequireAccess>} />
           {/* Окремої сторінки звітів немає — стара адреса веде в картку об'єкта */}
           <Route path="/brigade-reports" element={<RequireAccess section="objects"><BrigadeReportsPage /></RequireAccess>} />
 
           {/* «Мої етапи» тепер вкладка «Етапи» в «Задачах» */}
-          <Route path="/my-workflow" element={<Navigate to="/tasks?tab=stages" replace />} />
+          <Route path="/my-workflow" element={<Navigate to="/tasks" replace />} />
 
           <Route path="/installations" element={<RequireAccess section="objects"><ProjectPage /></RequireAccess>} />
           <Route path="/clients" element={<RequireAccess section="clients"><ClientsPage /></RequireAccess>} />
@@ -113,19 +125,20 @@ export default function App() {
           <Route path="/documents" element={<RequireAccess section="documents"><DocMen /></RequireAccess>} />
           <Route path="/project/:id" element={<RequireAccess section="objects"><ProjectDetailsPage /></RequireAccess>} />
           {/* Старі окремі адреси — тепер розділи «Працівників» і «Складу» */}
-          <Route path="/plans" element={<Navigate to="/employees?tab=planning" replace />} />
+          <Route path="/planning" element={<RequireAccess any={['objects', 'schedule']}><PlanningPage /></RequireAccess>} />
+          <Route path="/plans" element={<Navigate to="/planning?tab=schedule" replace />} />
           <Route path="/base_equip" element={<Navigate to="/inventory?tab=price" replace />} />
           <Route path="/partners" element={<RequireAccess section="partners"><PartnerPage /></RequireAccess>} />
           <Route path="/partner-project/:id" element={<RequireAccess section="partners"><PartnerProjectDetailsPage /></RequireAccess>} />
 
           <Route path="/admin/categories" element={<Navigate to="/inventory?tab=categories" replace />} />
-          <Route path="/inventory" element={<RequireAccess any={['stock', 'purchases', 'price', 'profit']}><InventoryWorkspace /></RequireAccess>} />
+          <Route path="/inventory" element={<RequireAccess any={['stock', 'price', 'profit', 'settings']}><InventoryWorkspace key="stock" area="stock" /></RequireAccess>} />
           <Route path="/products" element={<RequireAccess section="stock"><NomenclaturePage /></RequireAccess>} />
-          <Route path="/purchases" element={<Navigate to="/inventory?tab=purchases" replace />} />
+          <Route path="/purchases" element={<Navigate to="/provisioning?tab=orders" replace />} />
           <Route path="/warehouse" element={<Navigate to="/inventory?tab=stock" replace />} />
           <Route path="/movement" element={<Navigate to="/inventory?tab=movements" replace />} />
           <Route path="/tools" element={<Navigate to="/inventory?tab=tools" replace />} />
-          <Route path="/provisioning" element={<RequireAccess section="provisioning"><ProvisioningPage /></RequireAccess>} />
+          <Route path="/provisioning" element={<RequireAccess any={['provisioning', 'purchases']}><InventoryWorkspace key="supply" area="supply" /></RequireAccess>} />
 
           <Route path="/admin" element={<RequireAccess any={['access', 'settings']}><Admin /></RequireAccess>} />
         </Routes>

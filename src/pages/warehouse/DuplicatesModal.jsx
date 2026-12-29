@@ -14,7 +14,7 @@
 // =====================================================================
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { FaCompressArrowsAlt, FaCheckCircle, FaEyeSlash } from 'react-icons/fa';
+import { FaCompressArrowsAlt, FaCheckCircle, FaEyeSlash } from '../../ui/icons';
 import { useAuth } from '../../AuthProvider';
 import { nameFingerprint, fingerprintSimilarity } from '../../utils/nameMatching';
 import { mergeNomenclature, mergeBlocker } from '../../utils/nomenclatureOps';
@@ -234,7 +234,7 @@ export default function DuplicatesModal({ isOpen, onClose, items = [], totalsOf,
                                     )}
                                 </div>
 
-                                <div className="divide-y divide-slate-100">
+                                <div className="divide-y divide-slate-200/70">
                                     {g.items.map(i => {
                                         const isMain = i.id === main;
                                         const blocker = isMain ? null : mergeBlocker(i, mainItem);
@@ -258,7 +258,7 @@ export default function DuplicatesModal({ isOpen, onClose, items = [], totalsOf,
                                                 </div>
                                                 <span className="text-[13px] font-black tabular-nums text-slate-900 flex-shrink-0">
                                                     {num(onHandOf(i.id))}
-                                                    <span className="text-[9px] text-slate-400 ml-0.5">{i.unit?.name || 'шт'}</span>
+                                                    <span className="text-[12px] text-slate-400 ml-0.5">{i.unit?.name || 'шт'}</span>
                                                 </span>
                                                 {!isMain && (
                                                     <label className={`flex items-center gap-1 text-[11px] font-bold flex-shrink-0

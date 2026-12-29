@@ -9,10 +9,10 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaCoins } from 'react-icons/fa';
+import { FaCoins } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { T, Segmented, SearchInput, Skeleton, EmptyState, useToast, humanError, num } from '../ui';
+import { Dots, T, Segmented, SearchInput, Skeleton, EmptyState, useToast, humanError, num } from '../ui';
 import { fetchAll } from '../utils/fetchAll';
 import { InlinePrice } from '../ObjectProfitPanel';
 import { useAuth } from '../AuthProvider';
@@ -73,7 +73,7 @@ export default function CostPricesPanel({ externalSearch = '' }) {
         .sort((a, b) => b.objects - a.objects || a.name.localeCompare(b.name, 'uk')), [items, filter, q]);
 
     return (
-        <div className="p-3 sm:p-5 space-y-3 max-w-[1200px] w-full mx-auto">
+        <div className="p-3 sm:px-7 sm:pt-1 space-y-3 max-w-[1300px] w-full">
             <div className={`${T.card} p-2.5 flex flex-col sm:flex-row gap-2 sm:items-center`}>
                 <Segmented
                     value={filter}
@@ -93,7 +93,7 @@ export default function CostPricesPanel({ externalSearch = '' }) {
                 ) : (
                     <>
                     {/* Телефон і планшет: картки, ціна видна й редагується одразу */}
-                    <ul className="lg:hidden divide-y divide-slate-100">
+                    <ul className="lg:hidden divide-y divide-slate-200/70">
                         {visible.slice(0, 300).map(i => (
                             <li key={i.id} className={`px-3 py-3 ${i.cost_price == null && i.objects > 0 ? 'bg-amber-50/30' : ''}`}>
                                 <div className="text-[14px] font-semibold text-slate-900 leading-snug break-words">
@@ -101,8 +101,7 @@ export default function CostPricesPanel({ externalSearch = '' }) {
                                 </div>
                                 <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
                                     <span className="text-[12px] text-slate-500 tabular-nums">
-                                        {i.objects ? `${i.objects} об. · ${num(i.used_qty)} ${i.unit?.name || ''}` : 'на об\'єкти не видавали'}
-                                        {i.sku ? ` · SKU ${i.sku}` : ''}
+                                        <Dots items={[...(i.objects ? [`${i.objects} об.`, `${num(i.used_qty)} ${i.unit?.name || ''}`] : ['на об\'єкти не видавали']), i.sku && `SKU ${i.sku}`]} />
                                     </span>
                                     <InlinePrice readOnly={!canEditProfit} value={i.cost_price} currency={i.cost_currency} withCurrency
                                         onSave={(v, c) => saveCost(i.id, v, c)} placeholder="вказати ціну" />
@@ -119,7 +118,7 @@ export default function CostPricesPanel({ externalSearch = '' }) {
                                     <th className={`${T.th} text-right`}>Ціна закупівлі</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-200/70">
                                 {visible.slice(0, 300).map(i => (
                                     <tr key={i.id} className={i.cost_price == null && i.objects > 0 ? 'bg-amber-50/30' : ''}>
                                         <td className={T.td}>

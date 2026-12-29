@@ -14,7 +14,7 @@ import {
     FaWrench, FaWarehouse, FaHardHat, FaHeartBroken, FaQuestionCircle,
     FaArrowUp, FaArrowDown, FaExchangeAlt, FaHistory, FaPlus, FaHashtag,
     FaInfoCircle, FaMagic, FaBoxOpen, FaClock, FaFileExcel,
-} from 'react-icons/fa';
+} from '../ui/icons';
 import * as XLSX from 'xlsx';
 import { supabase } from '../supabaseClient';
 import { nomFullName } from '../domain/nomenclature';
@@ -455,14 +455,14 @@ export default function ToolsPage({ externalSearch = '', externalActionTrigger =
                 </div>
 
                 {tab === 'inventory' && (
-                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto">
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center gap-1.5">
                         {[['all', 'Всі'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label])].map(([k, label]) => (
                             <button
                                 key={k}
                                 onClick={() => setStatusFilter(k)}
                                 className={`px-2.5 h-8 rounded-lg text-[11.5px] font-bold whitespace-nowrap border transition-colors flex-shrink-0
                                     ${statusFilter === k
-                                        ? 'bg-slate-900 text-white border-slate-900'
+                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                                         : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}`}
                             >
                                 {label}
@@ -487,7 +487,7 @@ export default function ToolsPage({ externalSearch = '', externalActionTrigger =
                             <Btn variant="accent" icon={FaPlus} onClick={() => setAddModal(true)}>Додати інструмент</Btn>
                         </EmptyState>
                     ) : isMobile ? (
-                        <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                        <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70">
                             {filteredTools.map(t => (
                                 <button key={t.id} onClick={() => setSheetTool(t)}
                                     className="w-full text-left px-3 py-2.5 active:bg-slate-50 transition-colors">
@@ -517,7 +517,7 @@ export default function ToolsPage({ externalSearch = '', externalActionTrigger =
                                         <th className={`${T.th} text-right w-72`}></th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-200/70">
                                     {filteredTools.map(t => (
                                         <tr key={t.id} className="hover:bg-slate-50 transition-colors">
                                             <td className={T.td}>
@@ -532,8 +532,8 @@ export default function ToolsPage({ externalSearch = '', externalActionTrigger =
                                             <td className={T.td}><StatusChip status={t.status} /></td>
                                             <td className={T.td}>
                                                 <Location tool={t} />
-                                                {t.notes && (
-                                                    <div className="text-[10.5px] text-slate-400 italic truncate mt-0.5">{t.notes}</div>
+                                                {/[\p{L}\p{N}]/u.test(t.notes || '') && (
+                                                    <div className="text-[12px] text-slate-500 break-words mt-0.5">{t.notes}</div>
                                                 )}
                                             </td>
                                             <td className={T.td}><ToolActions tool={t} /></td>
@@ -553,7 +553,7 @@ export default function ToolsPage({ externalSearch = '', externalActionTrigger =
                         <EmptyState icon={FaHistory} title="Переміщень немає"
                             hint="Тут з'являться видачі, повернення та списання інструменту." />
                     ) : (
-                        <div className="flex-1 overflow-auto custom-scrollbar divide-y divide-slate-100">
+                        <div className="flex-1 overflow-auto custom-scrollbar divide-y divide-slate-200/70">
                             {filteredMovements.map(m => {
                                 const cfg = MOVE[m.movement_type] || { label: m.movement_type, tone: 'neutral', icon: FaInfoCircle };
                                 const d = new Date(m.movement_date || m.created_at);
@@ -579,11 +579,11 @@ export default function ToolsPage({ externalSearch = '', externalActionTrigger =
                                         </div>
                                         <div className="text-[13px] font-semibold text-slate-900">
                                             {m.tool?.nomenclature?.fullName || 'Інструмент'}
-                                            {m.tool && <span className={`${T.mono} ml-2`}>{m.tool.inventory_number}</span>}
+                                            {m.tool && <span className={`${T.mono} block`}>{m.tool.inventory_number}</span>}
                                         </div>
                                         <div className="text-[11.5px] text-slate-500 mt-0.5">
                                             {from || '—'} <span className="text-slate-300">→</span> {to || 'списано'}
-                                            {m.notes && <span className="italic"> · {m.notes}</span>}
+                                            {m.notes && <span className="block">{m.notes}</span>}
                                         </div>
                                     </div>
                                 );

@@ -1,433 +1,308 @@
 // =====================================================================
 //  K-CORE · «Працівники → Виплати» (окреме право «Виплати працівникам»)
 //
-//  Три вкладки:
-//   • Дні до оплати — по кожному монтажнику: з якого дня ще не оплачено
-//     (після останнього «оплачено по …»), скільки днів на об'єктах, з них
-//     у відрядженні, ставка за день, добові, разом. «Оплачено по …» —
-//     позначили, і ці дні вже не рахуються вдруге (pay_periods).
-//     У кого ставки за день немає (на окладі) — дні й добові все одно
-//     видно й позначаються.
-//   • Заявки за км — що люди самі подали на оплату за км на своєму авто
-//     (у «Монтажі» → Я → Пробіг → «Подати на оплату»): «Оплачено» або
-//     «Відхилити» (тоді км знову можна виправити й подати). Нижче — хто
-//     скільки накопичив і ще не подав.
-//   • Пальне — повернути: заправки за свої гроші з чеками від водіїв.
-//  Зверху — добові (₴ за день відрядження) і ставка за км на своєму авто.
-//  db/2026-11_payroll.sql
+//  Угорі — період з якого по яке, один для всіх (рішення 25.12.2026):
+//  показуємо й рахуємо лише те, що в ньому, про раніше не нагадуємо.
+//  «До виплати»: одна людина — один рядок; натиснули — видно, з чого
+//  сума (payroll/PersonPay). «Позначити виплаченим» — для всіх одразу
+//  (payroll/PayAll) або для однієї людини. «Уже виплачено» — історія
+//  зі скасуванням.
+//
+//  Що рахуємо — domain/trips.js:
+//   • дні — з графіка (без відпустки й лікарняного), кожен за ставкою
+//     того дня («Працівники → Ставки», domain/rates.js);
+//   • добові — за кожне відрядження окремо: свої (trip_costs) або спільні;
+//   • проживання, за яке людина платила сама, — повернути один раз;
+//   • дні, вже позначені виплаченими (pay_periods), удруге не рахуються.
+//   • км і пальне за свої гроші — за датою поїздок і чека.
+//  db/2026-11_payroll.sql, 2026-12_trip_costs.sql, 2026-12_employee_rates.sql
 // =====================================================================
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaCheck, FaTimes, FaChevronDown, FaWallet, FaCar, FaGasPump, FaSuitcase, FaUndo } from 'react-icons/fa';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { FaCheck, FaChevronDown, FaWallet } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Btn, Chip, Segmented, Skeleton, Tip, EmptyState, useToast, humanError } from '../ui';
-import { PhotoThumbs } from '../ui/MediaViewer';
+import { Dots, T, Btn, EmptyState, Skeleton, useToast, humanError } from '../ui';
+import PeriodPicker, { usePeriod } from '../ui/PeriodPicker';
 import { inSchedule } from '../domain/access';
+import { isoDay, rangeText, shiftDay } from '../domain/period';
+import { count } from '../domain/words';
+import { openRanges, payOf, visitsOf } from '../domain/trips';
 import { fetchAll } from '../utils/fetchAll';
-import { getSetting, saveSetting } from '../utils/settings';
-import { uah, numOf, vehicleTitle } from './fleet/fleetData';
+import { hasTripCosts } from '../utils/features';
+import { loadRates } from '../utils/ratesData';
+import { loadAbsences, loadSchedule } from '../utils/scheduleData';
+import { getSetting } from '../utils/settings';
+import { uah } from './fleet/fleetData';
+import PaidHistory from './payroll/PaidHistory';
+import PayAll from './payroll/PayAll';
+import PersonPay, { days } from './payroll/PersonPay';
 
-const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
-const shiftDay = (s, n) => { const d = parseDay(s); d.setDate(d.getDate() + n); return isoDay(d); };
-const fmt = (s) => (s ? parseDay(String(s).slice(0, 10)).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' }) : '—');
-const fmtY = (s) => (s ? parseDay(String(s).slice(0, 10)).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—');
-const kmTxt = (n) => `${(Math.round(Number(n || 0) * 10) / 10).toLocaleString('uk-UA')} км`;
+// Відрядження могло початись до періоду — читаємо графік із запасом
+const BACK_DAYS = 62;
+const COLS = 'xl:grid-cols-[minmax(0,1.6fr)_52px_88px_minmax(0,1fr)_84px_100px_100px_92px_14px]';
+const NONE = new Map();
+const ALL_PARTS = new Set(['days', 'lodging', 'km', 'fuel']);
 
 export default function PayrollPage() {
     const auth = useAuth();
-    const toast = useToast();
+    const [params, setParams] = useSearchParams();
+    const [period, setPeriod] = usePeriod();
+    const paid = params.get('v') === 'paid';
     const canEdit = auth.can('payroll', 'edit') || auth.can('payroll', 'add');
-    const canDelete = auth.can('payroll', 'delete');
-    const me = auth.employee;
-    const [tab, setTab] = useState('days');
-    const [cfg, setCfg] = useState({ perDiem: '', kmRate: '' });
-    const [counts, setCounts] = useState({ km: 0, fuel: 0 });
-    const setKmCount = useCallback((n) => setCounts(c => ({ ...c, km: n })), []);
-    const setFuelCount = useCallback((n) => setCounts(c => ({ ...c, fuel: n })), []);
-
-    useEffect(() => {
-        Promise.all([getSetting('per_diem', { fresh: true }), getSetting('km_rate', { fresh: true })])
-            .then(([p, k]) => setCfg({ perDiem: p?.amount != null ? String(p.amount) : '', kmRate: k?.rate != null ? String(k.rate) : '' }))
-            .catch(() => {});
-    }, []);
-
-    const saveCfg = async (key, field, value) => {
-        const n = numOf(value);
-        try {
-            await saveSetting(key, value === '' ? null : { [field]: n }, me?.id);
-            toast(key === 'per_diem' ? `Добові: ${uah(n)} за день` : `Своє авто: ${n.toLocaleString('uk-UA')} ₴ за км`, 'success');
-        } catch (e) { toast(humanError(e), 'error'); }
-    };
+    const setView = (v) => setParams(prev => { const p = new URLSearchParams(prev); if (v) p.set('v', v); else p.delete('v'); return p; }, { replace: true });
 
     return (
-        <div className="p-3 sm:p-5 max-w-[1200px] mx-auto pb-24 lg:pb-8 space-y-3">
-            <div className={`${T.card} px-3.5 py-3 flex flex-wrap items-end gap-3`}>
-                <label className="block">
-                    <span className={`${T.label} inline-flex items-center gap-1`}><FaSuitcase size={10} /> Добові, ₴ за день відрядження</span>
-                    <input inputMode="decimal" disabled={!canEdit} value={cfg.perDiem} onChange={e => setCfg(c => ({ ...c, perDiem: e.target.value.replace(/[^\d.,]/g, '') }))}
-                        onBlur={e => saveCfg('per_diem', 'amount', e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                        placeholder="напр. 300" className={`${T.input} h-10 mt-1 w-40 tabular-nums`} />
-                </label>
-                <label className="block">
-                    <span className={`${T.label} inline-flex items-center gap-1`}><FaCar size={10} /> Своє авто, ₴ за км</span>
-                    <input inputMode="decimal" disabled={!canEdit} value={cfg.kmRate} onChange={e => setCfg(c => ({ ...c, kmRate: e.target.value.replace(/[^\d.,]/g, '') }))}
-                        onBlur={e => saveCfg('km_rate', 'rate', e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                        placeholder="напр. 5" className={`${T.input} h-10 mt-1 w-40 tabular-nums`} />
-                </label>
-                <Tip width={300} text="Ставка за км підставляється в заявку в момент, коли людина її подає. Добові — за кожен день відрядження (позначка «Відрядження» на об'єкті в Календарі)." />
+        <div className="max-w-[1300px] p-3 sm:px-7 sm:pt-1 sm:pb-6 space-y-4 text-slate-800">
+            <PeriodPicker value={period} onChange={setPeriod} />
+            <div className="flex border-b border-slate-300" role="group" aria-label="Розділ виплат">
+                {[{ v: null, l: 'До виплати' }, { v: 'paid', l: 'Уже виплачено' }].map(t => {
+                    const on = paid === (t.v === 'paid');
+                    return (
+                        <button key={t.l} type="button" aria-pressed={on} onClick={() => setView(t.v)} className={`relative min-h-[46px] px-4 text-[14.5px] font-semibold ${on ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}>
+                            {t.l}{on && <span aria-hidden="true" className="absolute inset-x-4 -bottom-px h-[3px] rounded-t bg-indigo-600" />}
+                        </button>
+                    );
+                })}
             </div>
-
-            <Segmented value={tab} onChange={setTab} options={[
-                { value: 'days', label: 'Дні до оплати' },
-                { value: 'km', label: `Заявки за км${counts.km ? ` · ${counts.km}` : ''}` },
-                { value: 'fuel', label: `Пальне — повернути${counts.fuel ? ` · ${counts.fuel}` : ''}` },
-            ]} />
-
-            {tab === 'days' && <DaysTab perDiem={numOf(cfg.perDiem)} me={me} canEdit={canEdit} canDelete={canDelete} />}
-            {tab === 'km' && <KmTab me={me} canEdit={canEdit} onCount={setKmCount} />}
-            {tab === 'fuel' && <FuelTab me={me} canEdit={canEdit} onCount={setFuelCount} />}
-            {/* Лічильники вкладок — щоб видно було й з інших вкладок */}
-            <Counter onCount={setCounts} />
+            {paid ? <PaidHistory period={period} canEdit={canEdit} canDelete={auth.can('payroll', 'delete')} />
+                : <Due period={period} canEdit={canEdit} me={auth.employee} />}
         </div>
     );
 }
 
-/* Скільки чекає: заявок за км і заправок за свої гроші */
-function Counter({ onCount }) {
-    useEffect(() => {
-        Promise.all([
-            supabase.from('payout_requests').select('id', { count: 'exact', head: true }).eq('status', 'submitted'),
-            supabase.from('vehicle_expenses').select('id', { count: 'exact', head: true }).eq('paid_by', 'own').is('reimbursed_at', null),
-        ]).then(([a, b]) => onCount({ km: a.count || 0, fuel: b.count || 0 })).catch(() => {});
-    }, [onCount]);
-    return null;
-}
-
-/* ---------------------------------------------------------------------
- *  Дні до оплати
- * ------------------------------------------------------------------- */
-function DaysTab({ perDiem, me, canEdit, canDelete }) {
+function Due({ period, canEdit, me }) {
     const toast = useToast();
     const today = isoDay();
+    const { from } = period;
+    const to = period.to < today ? period.to : today;       // майбутні дні ще не відпрацьовано
     const [data, setData] = useState(null);
-    const [open, setOpen] = useState(null);       // людина, в якої розгорнуто
-    const [marking, setMarking] = useState(null); // { id, from, to }
+    const [open, setOpen] = useState(null);
+    const [bulk, setBulk] = useState(false);
+    const [perDiem, setPerDiem] = useState(null);
+    const [saving, setSaving] = useState(0);        // поки щось записується, суми ще старі — «Виплачено» чекає
+    const req = useRef(0);
+    const queue = useRef(Promise.resolve());
 
     const load = useCallback(async () => {
-        const [e, p] = await Promise.all([
-            supabase.from('employees').select('id, custom_id, name, role, tier, in_schedule, day_rate, employment_type, hidden_from_list, access_blocked_at').order('name'),
-            supabase.from('pay_periods').select('*').order('period_to', { ascending: false }).limit(1000),
-        ]);
-        const people = (e.data || []).filter(x => !x.access_blocked_at && inSchedule(x) && !x.hidden_from_list);
-        const lastTo = new Map();
-        (p.data || []).forEach(r => { if (!lastTo.has(r.employee_id)) lastTo.set(r.employee_id, r.period_to); });
-        const monthStart = `${today.slice(0, 7)}-01`;
-        const fromOf = (x) => (lastTo.get(x.id) ? shiftDay(lastTo.get(x.id), 1) : monthStart);
-        const minFrom = people.reduce((m, x) => (fromOf(x) < m ? fromOf(x) : m), monthStart);
-        const [w, a] = await Promise.all([
-            fetchAll(() => supabase.from('installation_workers').select('employee_custom_id, work_date, business_trip')
-                .gte('work_date', minFrom).lte('work_date', today).not('employee_custom_id', 'is', null).order('id')),
-            fetchAll(() => supabase.from('attendance').select('employee_custom_id, work_date, status')
-                .gte('work_date', minFrom).lte('work_date', today).in('status', ['OFF', 'VACATION', 'SICK_LEAVE']).order('id')),
-        ]);
-        setData({ people, periods: p.data || [], work: w, absent: a, fromOf });
-    }, [today]);
-
+        const n = ++req.current;
+        const start = shiftDay(from, -BACK_DAYS);
+        const end = to < from ? from : to;
+        try {
+            const hasCosts = await hasTripCosts();
+            const [emps, schedule, absent, periods, costs, km, pend, fuel, pd, rates] = await Promise.all([
+                supabase.from('employees').select('id, custom_id, name, role, tier, in_schedule, employment_type, hidden_from_list, access_blocked_at').order('name'),
+                loadSchedule(start, end), loadAbsences(start, end),
+                fetchAll(() => supabase.from('pay_periods').select('id, employee_id, period_from, period_to').gte('period_to', start).order('id')),
+                hasCosts ? fetchAll(() => supabase.from('trip_costs').select('*').or(`date_to.gte.${start},reimbursed_at.is.null`).order('id')) : [],
+                fetchAll(() => supabase.from('payout_requests').select('*').eq('status', 'submitted').order('id')),
+                fetchAll(() => supabase.from('car_mileage').select('id, employee_id, work_km, log_date').is('vehicle_id', null).is('request_id', null).gt('work_km', 0).order('id')),
+                fetchAll(() => supabase.from('vehicle_expenses').select('id, employee_id, expense_date, amount, liters, receipt_urls, receipt_fids, vehicle:vehicles(name, plate)').eq('paid_by', 'own').is('reimbursed_at', null).order('id')),
+                getSetting('per_diem', { fresh: true }), loadRates(),
+            ]);
+            if (emps.error) throw emps.error;
+            if (n !== req.current) return;
+            setPerDiem(pd?.amount ?? null);
+            setData({ people: emps.data || [], schedule, absent, periods, costs, hasCosts, km, pend, fuel, rates: rates.byEmp });
+        } catch (e) { if (n === req.current) { toast(humanError(e), 'error'); setData(d => d || { people: [], schedule: [], absent: NONE, periods: [], costs: [], km: [], pend: [], fuel: [], rates: NONE }); } }
+    }, [from, to, toast]);
     useEffect(() => { load(); }, [load]);
 
-    // Дні людини за період: на об'єктах (без відсутніх), з них відрядження
-    const daysOf = useCallback((x, from, to) => {
-        if (!data) return { days: 0, trips: 0 };
-        const off = new Set(data.absent.filter(r => r.employee_custom_id === x.custom_id).map(r => r.work_date));
-        const rows = data.work.filter(r => r.employee_custom_id === x.custom_id && r.work_date >= from && r.work_date <= to && !off.has(r.work_date));
-        return { days: new Set(rows.map(r => r.work_date)).size, trips: new Set(rows.filter(r => r.business_trip).map(r => r.work_date)).size };
+    // Куди їздять у відрядження: об'єкт або населений пункт, який уже так позначали
+    const tripPlaces = useMemo(() => {
+        const s = new Set();
+        (data?.schedule || []).forEach(r => { if (r.trip) { if (r.id) s.add(`o${r.id}`); if (r.place) s.add(`p${r.place.toLowerCase()}`); } });
+        return s;
     }, [data]);
+    const isTripPlace = useCallback((v) => { const r = v.rows[0]; return !!r.id && (tripPlaces.has(`o${r.id}`) || (!!r.place && tripPlaces.has(`p${r.place.toLowerCase()}`))); }, [tripPlaces]);
 
-    const rows = useMemo(() => (data ? data.people.map(x => {
-        const from = data.fromOf(x);
-        const { days, trips } = from <= today ? daysOf(x, from, today) : { days: 0, trips: 0 };
-        const rate = Number(x.day_rate) || 0;
-        return { x, from, days, trips, rate, total: days * rate + trips * perDiem };
-    }) : []), [data, daysOf, today, perDiem]);
+    const inputsOf = useCallback((x) => ({
+        visits: visitsOf(data.schedule.filter(r => r.emp === x.custom_id)), absent: data.absent.get(x.custom_id) || NONE,
+        periods: data.periods.filter(p => p.employee_id === x.id), costs: data.costs.filter(c => c.employee_id === x.id),
+        rates: data.rates.get(x.id) || [], perDiem: Number(perDiem) || 0, isTripPlace,
+    }), [data, perDiem, isTripPlace]);
 
-    const setRate = async (x, value) => {
-        const n = value === '' ? null : numOf(value);
-        if ((Number(x.day_rate) || null) === n) return;
-        const { error } = await supabase.from('employees').update({ day_rate: n }).eq('id', x.id);
-        if (error) { toast(humanError(error), 'error'); return; }
-        toast(`${x.name}: ставка ${n ? uah(n) : 'не задана'}`, 'success');
-        load();
-    };
-
-    const markPaid = async (r) => {
-        const { from, to } = marking;
-        if (!to || to < from) { toast('Дата «по» — не раніше, ніж «з»', 'error'); return; }
-        const { days, trips } = daysOf(r.x, from, to);
-        const { error } = await supabase.from('pay_periods').insert({
-            employee_id: r.x.id, period_from: from, period_to: to, work_days: days, trip_days: trips,
-            day_rate: r.rate || null, per_diem: perDiem || null,
-            amount: r.rate || perDiem ? days * r.rate + trips * perDiem : null, paid_by: me?.id || null,
+    const rows = useMemo(() => {
+        if (!data) return [];
+        const within = (d) => !!d && d >= from && d <= period.to;
+        return data.people.map(x => {
+            const pay = payOf({ ...inputsOf(x), from, to });
+            const km = data.km.filter(k => k.employee_id === x.id && within(k.period_to || isoDay(new Date(k.submitted_at))));
+            const pend = data.pend.filter(k => k.employee_id === x.id && within(k.log_date));
+            const fuel = data.fuel.filter(k => k.employee_id === x.id && within(k.expense_date));
+            const kmSum = km.reduce((s, k) => s + (Number(k.amount) || 0), 0);
+            const fuelSum = fuel.reduce((s, k) => s + (Number(k.amount) || 0), 0);
+            return {
+                x, pay, km, kmSum, fuel, fuelSum,
+                kmPending: pend.length ? { km: pend.reduce((s, k) => s + Number(k.work_km), 0), from: pend.map(k => k.log_date).sort()[0] } : null,
+                total: pay.total + kmSum + fuelSum,
+            };
         });
-        if (error) { toast(humanError(error), 'error'); return; }
-        toast(`${r.x.name}: оплачено по ${fmt(to)}`, 'success');
-        setMarking(null);
-        load();
+    }, [data, inputsOf, from, to, period.to]);
+
+    // Є що показати: дні, гроші або вже виплачене в цьому періоді
+    const busy = rows.filter(r => r.pay.days.length || r.pay.paidDays || r.total > 0 || r.pay.trips.length || r.kmPending);
+    const idle = rows.filter(r => !busy.includes(r) && !r.x.access_blocked_at && !r.x.hidden_from_list && inSchedule(r.x));
+    const sum = busy.reduce((s, r) => s + r.total, 0);
+    const company = busy.reduce((s, r) => s + r.pay.lodgingCompany, 0);
+
+    /* ---------------------------------- Дії ---------------------------------- */
+    // Дії йдуть одна за одною: вписали добові й одразу натиснули далі — друга чекає першу
+    const run = (fn, done) => {
+        setSaving(n => n + 1);
+        const job = queue.current.then(async () => {
+            try { const msg = await fn(); await load(); if (msg || done) toast(msg || done); return true; } catch (e) { toast(humanError(e), 'error'); await load(); return false; } finally { setSaving(n => n - 1); }
+        });
+        queue.current = job;
+        return job;
+    };
+    const must = ({ error }) => { if (error) throw error; };
+
+    const costRow = (emp, trip, more) => ({ employee_id: emp, installation_custom_id: trip.visit.rows[0].id, date_from: trip.from, date_to: trip.visit.to, created_by: me?.id || null, ...more });
+    // Свіжий запис із бази, а не з екрана: його могла щойно змінити попередня дія
+    const ownOf = async (emp, trip) => {
+        const { data: found, error } = await supabase.from('trip_costs').select('*').eq('kind', 'per_diem').eq('employee_id', emp)
+            .eq('installation_custom_id', trip.visit.rows[0].id).lte('date_from', trip.visit.to).gte('date_to', trip.from).order('id', { ascending: false }).limit(1);
+        if (error) throw error;
+        return found?.[0] || null;
+    };
+    const saveOwn = async (emp, trip, patch) => {
+        const own = await ownOf(emp, trip);
+        if (own) {
+            must(await supabase.from('trip_costs').update({
+                ...patch, date_from: own.date_from < trip.from ? own.date_from : trip.from, date_to: own.date_to > trip.visit.to ? own.date_to : trip.visit.to, updated_at: new Date().toISOString(),
+            }).eq('id', own.id));
+        } else must(await supabase.from('trip_costs').insert(costRow(emp, trip, { kind: 'per_diem', amount: Number(perDiem) || 0, ...patch })));
     };
 
-    const undo = async (p) => {
-        const { error } = await supabase.from('pay_periods').delete().eq('id', p.id);
-        if (error) { toast(humanError(error), 'error'); return; }
-        toast('Позначку прибрано — ці дні знову до оплати');
-        load();
+    /** Записати виплату однієї людини; parts — що саме: days, lodging, km, fuel */
+    const payOne = async (r, parts) => {
+        const now = new Date().toISOString();
+        const { x, pay } = r;
+        if (parts.has('days')) {
+            // Поки сторінка була відкрита, виплату міг позначити хтось інший
+            const fresh = await supabase.from('pay_periods').select('id').eq('employee_id', x.id).gte('period_to', from).lte('period_from', to);
+            must(fresh);
+            const known = new Set(data.periods.filter(p => p.employee_id === x.id).map(p => p.id));
+            if ((fresh.data || []).some(p => !known.has(p.id))) throw new Error('За цей період уже позначили виплату. Сторінку оновлено, перевірте суму.');
+            const base = inputsOf(x);
+            const list = openRanges(from, to, base.periods).map(g => ({ g, p: payOf({ ...base, ...g }) })).filter(z => z.p.days.length || z.p.perDiemSum);
+            if (list.length) must(await supabase.from('pay_periods').insert(list.map(({ g, p }) => ({
+                employee_id: x.id, period_from: g.from, period_to: g.to, work_days: p.days.length, trip_days: p.tripDays,
+                day_rate: p.wageParts.length === 1 ? p.wageParts[0].rate : null, per_diem: p.trips.length && p.trips.every(t => t.rate === p.trips[0].rate) ? p.trips[0].rate || null : null,
+                amount: p.wage + p.perDiemSum || null, paid_by: me?.id || null, paid_at: now,
+                // Ставка мінялась посеред періоду — лишаємо, скільки днів за якою
+                note: p.wageParts.length > 1 ? p.wageParts.map(w => `${days(w.days)} ${w.rate == null ? 'без ставки' : `× ${uah(w.rate)}`}`).join(', ') : null,
+                ...(data.hasCosts ? { per_diem_sum: p.perDiemSum } : {}),
+            }))));
+        }
+        if (parts.has('lodging') && pay.lodgingOwn.length) must(await supabase.from('trip_costs').update({ reimbursed_at: now, reimbursed_by: me?.id || null }).in('id', pay.lodgingOwn.map(c => c.id)).is('reimbursed_at', null));
+        if (parts.has('km') && r.km.length) must(await supabase.from('payout_requests').update({ status: 'paid', decided_at: now, decided_by: me?.id || null }).in('id', r.km.map(k => k.id)).eq('status', 'submitted'));
+        if (parts.has('fuel') && r.fuel.length) must(await supabase.from('vehicle_expenses').update({ reimbursed_at: now, reimbursed_by: me?.id || null }).in('id', r.fuel.map(k => k.id)).is('reimbursed_at', null));
+    };
+
+    const act = {
+        // Порожнє поле — знову спільні добові
+        setPerDiem: (r, t, patch) => run(async () => {
+            if (patch.amount === null) { const own = await ownOf(r.x.id, t); if (own) must(await supabase.from('trip_costs').delete().eq('id', own.id)); return; }
+            await saveOwn(r.x.id, t, patch);
+        }, 'Добові записано'),
+        matesOf: (r, t) => rows.flatMap(o => (o === r ? [] : o.pay.trips.filter(z => z.visit.key === t.visit.key && z.from <= t.to && t.from <= z.to).slice(0, 1).map(z => ({ r: o, t: z })))),
+        sameForAll: (r, t, mates) => run(async () => {
+            const own = await ownOf(r.x.id, t);
+            if (!own) return 'Свої добові прибрано, діють спільні';
+            for (const m of mates) {
+                // eslint-disable-next-line no-await-in-loop
+                await saveOwn(m.r.x.id, m.t, { amount: Number(own.amount), with_weekends: !!own.with_weekends });
+            }
+            return `Добові ${uah(own.amount)} за день — усім ${mates.length + 1}`;
+        }),
+        addLodging: (r, t, f, mates) => run(async () => {
+            const who = f.split ? [r, ...mates.map(m => m.r)] : [r];
+            const each = Math.floor((f.amount * 100) / who.length) / 100;
+            must(await supabase.from('trip_costs').insert(who.map((w, i) => costRow(w.x.id, t, {
+                kind: 'lodging', paid_by: f.paid_by, date_from: f.from, date_to: f.to, note: f.note.trim() || null,
+                amount: i === 0 ? Math.round((f.amount - each * (who.length - 1)) * 100) / 100 : each,       // копійки — першому, щоб сума зійшлась
+            }))));
+        }, 'Проживання записано'),
+        removeCost: (c) => run(async () => must(await supabase.from('trip_costs').delete().eq('id', c.id)), 'Прибрано'),
+        // Позначка — на весь день об'єкта, як і в «Плануванні», тож ставимо всій бригаді
+        markTrip: (u) => run(async () => {
+            const ids = data.schedule.filter(s => s.key === u.visit.key && u.days.includes(s.date) && !s.trip).map(s => s.row);
+            must(await supabase.from('installation_workers').update({ business_trip: true }).in('id', ids));
+            return `Позначено відрядженням для всієї бригади: ${rangeText(u.days[0], u.days[u.days.length - 1], today)}`;
+        }),
+        rejectKm: (x, note) => run(async () => must(await supabase.from('payout_requests').update({ status: 'rejected', decided_at: new Date().toISOString(), decided_by: me?.id || null, decision_note: note || null }).eq('id', x.id)), 'Відхилено, км знову можна виправити й подати'),
+
+        pay: (r, parts) => run(() => payOne(r, parts), `${r.x.name}: записано як виплачене`),
+        payAll: (list) => run(async () => {
+            let n = 0;
+            try {
+                // eslint-disable-next-line no-await-in-loop
+                for (const r of list) { await payOne(r, ALL_PARTS); n += 1; }
+            } catch (e) { throw new Error(`Записано ${n} з ${list.length}. ${humanError(e)}`); }
+            return `Виплату за ${rangeText(from, to, today)} записано: ${count(n, 'людина', 'людини', 'людей')}`;
+        }),
     };
 
     if (!data) return <div className={T.card}><Skeleton rows={8} /></div>;
-    const sum = rows.reduce((s, r) => s + r.total, 0);
+    const dash = <span className="text-slate-400">—</span>;
+    const payable = busy.filter(r => r.pay.days.length || r.total > 0);
 
     return (
-        <section className={`${T.card} overflow-hidden`}>
-            <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-wrap items-center gap-2 text-[13px] text-slate-600">
-                <span className="mr-auto">До оплати разом: <b className="text-slate-900 tabular-nums">{uah(sum)}</b></span>
-                <Tip width={300} text="Дні — з графіка: кожен день, коли людина стояла на об'єкті (крім відпустки й лікарняного). Рахуються з дня після останнього «оплачено по…», а якщо ще не позначали — з 1-го числа місяця." />
+        <section className={`${T.card} overflow-clip`}>
+            <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-200">
+                <div className="mr-auto">
+                    <div className="text-[13px] text-slate-600">{to < from ? 'Ці дні ще попереду' : `До виплати за ${rangeText(from, to, today)}`}</div>
+                    <div className="text-[22px] leading-tight font-bold text-slate-900 tabular-nums">{uah(sum)}</div>
+                    {company > 0 && <div className="text-[13px] text-slate-600">проживання, яке оплатила компанія: {uah(company)}</div>}
+                </div>
+                {canEdit && !bulk && payable.length > 0 && <Btn variant="accent" icon={FaCheck} onClick={() => { setOpen(null); setBulk(true); }}>Позначити виплаченим</Btn>}
             </div>
-            <ul className="divide-y divide-slate-100">
-                {rows.map(r => {
-                    const isOpen = open === r.x.id;
-                    const hist = data.periods.filter(p => p.employee_id === r.x.id).slice(0, 6);
-                    const mk = marking?.id === r.x.id ? marking : null;
-                    return (
-                        <li key={r.x.id}>
-                            <div className="px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                                <button type="button" onClick={() => setOpen(isOpen ? null : r.x.id)} aria-expanded={isOpen} className="min-w-0 flex-1 basis-[200px] text-left">
-                                    <span className="block text-[13.5px] font-semibold text-slate-900 break-words">
-                                        {r.x.name}{r.x.employment_type === 'temporary' && <span className="text-[11.5px] font-normal text-slate-400"> · тимчасовий</span>}
+            {bulk && payable.length > 0 && <PayAll key={`${from}-${to}`} rows={payable} period={{ from, to }} today={today} saving={saving > 0} onPay={act.payAll} onClose={() => setBulk(false)} />}
+
+            {bulk && payable.length > 0 ? null : !busy.length ? <EmptyState icon={FaWallet} title="За цей період нічого виплачувати" /> : <>
+                <div className={`hidden xl:grid ${COLS} gap-x-3 px-5 pt-3 text-[12.5px] text-slate-500`}>
+                    <span>Хто</span><span className="text-right">Днів</span><span className="text-right">За дні</span><span className="pl-5">Відрядження</span>
+                    <span className="text-right">Добові</span><span className="text-right">Проживання</span><span className="text-right">Км і пальне</span><span className="text-right">Разом</span>
+                </div>
+                <ul className="divide-y divide-slate-200/70">
+                    {busy.map(r => {
+                        const { x, pay } = r;
+                        const on = open === x.id;
+                        const car = r.kmSum + r.fuelSum;
+                        const missing = pay.unmarked.reduce((s, u) => s + u.days.length, 0);
+                        const tripText = pay.tripDays ? `${days(pay.tripDays)}${pay.trips.length > 1 ? `, ${count(pay.trips.length, 'виїзд', 'виїзди', 'виїздів')}` : ''}` : null;
+                        return (
+                            <li key={x.id}>
+                                <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : x.id)}
+                                    className={`w-full text-left px-4 sm:px-5 py-3 grid grid-cols-[minmax(0,1fr)_auto_14px] ${COLS} gap-x-3 gap-y-1 items-center transition-colors ${on ? 'bg-slate-50' : 'hover:bg-slate-50'}`}>
+                                    <span className="min-w-0">
+                                        <span className="block text-[15px] font-semibold text-slate-900 break-words">{x.name}</span>
+                                        {x.employment_type === 'temporary' && <span className="block text-[12.5px] text-slate-500">тимчасовий</span>}
+                                        {missing > 0 && <span className="block text-[12.5px] font-semibold text-amber-800">{days(missing)} без позначки відрядження</span>}
                                     </span>
-                                    <span className="block text-[12px] text-slate-500">
-                                        не оплачено з {fmt(r.from)} · <b className="text-slate-700">{r.days}</b> дн.{r.trips ? <> · відрядження <b className="text-amber-700">{r.trips}</b></> : null}
+                                    <span className="hidden xl:block text-right text-[14px] tabular-nums">{pay.days.length || (pay.paidDays ? <span className="text-[12.5px] text-emerald-700">виплачено</span> : '')}</span>
+                                    <span className="hidden xl:block text-right text-[14px] tabular-nums">{pay.wage ? uah(pay.wage) : pay.noRate ? <span className="text-[12.5px] text-slate-500">без ставки</span> : ''}</span>
+                                    <span className="hidden xl:block pl-5 text-[14px]">{tripText}</span>
+                                    <span className="hidden xl:block text-right text-[14px] tabular-nums">{pay.perDiemSum ? uah(pay.perDiemSum) : ''}</span>
+                                    <span className="hidden xl:block text-right text-[14px] tabular-nums">{pay.lodgingSum ? uah(pay.lodgingSum) : ''}</span>
+                                    <span className="hidden xl:block text-right text-[14px] tabular-nums">{car ? uah(car) : ''}</span>
+                                    <b className="text-right text-[15px] text-slate-900 tabular-nums whitespace-nowrap">{r.total ? uah(r.total) : dash}</b>
+                                    <FaChevronDown size={11} className={`text-slate-400 transition-transform ${on ? 'rotate-180' : ''}`} />
+                                    <span className="xl:hidden col-span-3 text-[13px] leading-snug text-slate-600 break-words">
+                                        <Dots items={[pay.days.length ? `${days(pay.days.length)}${pay.wage ? ` ${uah(pay.wage)}` : ' без ставки'}` : pay.paidDays ? 'дні виплачено' : null, tripText && `відрядження ${tripText}`, pay.perDiemSum && `добові ${uah(pay.perDiemSum)}`, pay.lodgingSum && `проживання ${uah(pay.lodgingSum)}`, car && `км і пальне ${uah(car)}`]} />
                                     </span>
                                 </button>
-                                <label className="flex items-center gap-1 text-[12px] text-slate-500">
-                                    <input inputMode="decimal" disabled={!canEdit} defaultValue={r.rate || ''} key={`${r.x.id}-${r.rate}`}
-                                        onBlur={e => setRate(r.x, e.target.value.replace(/[^\d.,]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                                        placeholder="ставка" aria-label={`Ставка за день: ${r.x.name}`}
-                                        className={`${T.input} h-9 w-24 tabular-nums`} /> ₴/день
-                                </label>
-                                <b className="text-[14px] text-slate-900 tabular-nums w-24 text-right">{r.rate || (r.trips && perDiem) ? uah(r.total) : '—'}</b>
-                                {canEdit && !mk && (
-                                    <Btn size="sm" variant="soft" icon={FaCheck} onClick={() => setMarking({ id: r.x.id, from: r.from, to: today })}>Оплачено по…</Btn>
-                                )}
-                                <FaChevronDown size={10} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                            </div>
-                            {mk && (() => {
-                                const c = daysOf(r.x, mk.from, mk.to);
-                                return (
-                                    <div className="mx-3.5 mb-2.5 rounded-lg border border-indigo-200 bg-indigo-50/50 p-2.5 flex flex-wrap items-end gap-2">
-                                        <label className="block"><span className={T.label}>з</span>
-                                            <input type="date" value={mk.from} max={mk.to} onChange={e => setMarking(m => ({ ...m, from: e.target.value }))} className={`${T.input} h-9 mt-0.5`} /></label>
-                                        <label className="block"><span className={T.label}>по</span>
-                                            <input type="date" value={mk.to} min={mk.from} max={today} onChange={e => setMarking(m => ({ ...m, to: e.target.value }))} className={`${T.input} h-9 mt-0.5`} /></label>
-                                        <span className="text-[12.5px] text-slate-700 pb-2">
-                                            {c.days} дн.{c.trips ? `, відрядження ${c.trips}` : ''} · <b>{r.rate || perDiem ? uah(c.days * r.rate + c.trips * perDiem) : 'без суми'}</b>
-                                        </span>
-                                        <span className="flex gap-1.5 ml-auto">
-                                            <Btn size="sm" variant="accent" icon={FaCheck} onClick={() => markPaid(r)}>Позначити оплаченим</Btn>
-                                            <Btn size="sm" variant="ghost" onClick={() => setMarking(null)}>Скасувати</Btn>
-                                        </span>
-                                    </div>
-                                );
-                            })()}
-                            {isOpen && (
-                                <div className="px-3.5 pb-2.5 bg-slate-50/70 border-t border-slate-100">
-                                    {hist.length === 0 ? <div className="py-2 text-[12.5px] text-slate-400">Ще не позначали оплачених днів</div> : (
-                                        <ul className="divide-y divide-slate-100">
-                                            {hist.map((p, i) => (
-                                                <li key={p.id} className="py-1.5 flex flex-wrap items-center gap-x-3 text-[12.5px]">
-                                                    <span className="text-slate-700">{fmtY(p.period_from)} — {fmtY(p.period_to)}</span>
-                                                    <span className="text-slate-500">{p.work_days} дн.{p.trip_days ? `, відр. ${p.trip_days}` : ''}</span>
-                                                    <b className="ml-auto tabular-nums">{p.amount != null ? uah(p.amount) : '—'}</b>
-                                                    <span className="text-slate-400">оплачено {fmt(p.paid_at)}</span>
-                                                    {canDelete && i === 0 && (
-                                                        <button type="button" onClick={() => undo(p)} className="text-[12px] font-semibold text-rose-600 hover:underline inline-flex items-center gap-1"><FaUndo size={9} /> скасувати</button>
-                                                    )}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                </div>
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
-        </section>
-    );
-}
-
-/* ---------------------------------------------------------------------
- *  Заявки за км на своєму авто
- * ------------------------------------------------------------------- */
-const REQ_STATUS = { submitted: { l: 'чекає', tone: 'warn' }, paid: { l: 'оплачено', tone: 'ok' }, rejected: { l: 'відхилено', tone: 'neutral' } };
-
-function KmTab({ me, canEdit, onCount }) {
-    const toast = useToast();
-    const [data, setData] = useState(null);
-    const [rejecting, setRejecting] = useState(null);   // { id, note }
-    const [showDone, setShowDone] = useState(false);
-
-    const load = useCallback(async () => {
-        const [r, m] = await Promise.all([
-            supabase.from('payout_requests').select('*, employee:employees(name)').order('submitted_at', { ascending: false }).limit(200),
-            supabase.from('car_mileage').select('employee_id, work_km, log_date, employee:employees(name)').is('vehicle_id', null).is('request_id', null).gt('work_km', 0),
-        ]);
-        const pend = new Map();
-        (m.data || []).forEach(x => {
-            const p = pend.get(x.employee_id) || { name: x.employee?.name, km: 0, days: 0, from: x.log_date };
-            p.km += Number(x.work_km) || 0; p.days += 1; if (x.log_date < p.from) p.from = x.log_date;
-            pend.set(x.employee_id, p);
-        });
-        const list = r.data || [];
-        onCount(list.filter(x => x.status === 'submitted').length);
-        setData({ list, pending: [...pend.values()].sort((a, b) => b.km - a.km) });
-    }, [onCount]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const decide = async (req, status, note = null) => {
-        const { error } = await supabase.from('payout_requests')
-            .update({ status, decided_at: new Date().toISOString(), decided_by: me?.id || null, decision_note: note || null }).eq('id', req.id);
-        if (error) { toast(humanError(error), 'error'); return; }
-        toast(status === 'paid' ? `${req.employee?.name}: оплачено ${uah(req.amount)}` : 'Заявку відхилено — км знову можна виправити й подати', status === 'paid' ? 'success' : 'info');
-        setRejecting(null);
-        load();
-    };
-
-    if (!data) return <div className={T.card}><Skeleton rows={6} /></div>;
-    const waiting = data.list.filter(x => x.status === 'submitted');
-    const done = data.list.filter(x => x.status !== 'submitted');
-
-    const Row = ({ x }) => (
-        <li className="px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <div className="min-w-0 flex-1 basis-[200px]">
-                <div className="text-[13.5px] font-semibold text-slate-900 break-words">{x.employee?.name || '—'}</div>
-                <div className="text-[12px] text-slate-500">
-                    {fmt(x.period_from)} — {fmt(x.period_to)} · {kmTxt(x.km)} × {x.rate != null ? `${Number(x.rate).toLocaleString('uk-UA')} ₴` : 'ставки немає'} · подано {fmt(x.submitted_at)}
-                    {x.note ? ` · ${x.note}` : ''}{x.decision_note ? ` · ${x.decision_note}` : ''}
-                </div>
-            </div>
-            <b className="text-[14px] tabular-nums text-slate-900">{uah(x.amount)}</b>
-            <Chip tone={REQ_STATUS[x.status]?.tone}>{REQ_STATUS[x.status]?.l}</Chip>
-            {canEdit && x.status === 'submitted' && rejecting?.id !== x.id && (
-                <span className="flex gap-1.5">
-                    <Btn size="sm" variant="accent" icon={FaCheck} onClick={() => decide(x, 'paid')}>Оплачено</Btn>
-                    <Btn size="sm" variant="ghost" icon={FaTimes} onClick={() => setRejecting({ id: x.id, note: '' })}>Відхилити</Btn>
-                </span>
-            )}
-            {rejecting?.id === x.id && (
-                <span className="w-full flex flex-wrap gap-1.5">
-                    <input autoFocus value={rejecting.note} onChange={e => setRejecting(r => ({ ...r, note: e.target.value }))} placeholder="Чому (людина побачить)"
-                        className={`${T.input} h-9 flex-1 min-w-[180px]`} />
-                    <Btn size="sm" variant="danger" onClick={() => decide(x, 'rejected', rejecting.note.trim())}>Відхилити</Btn>
-                    <Btn size="sm" variant="ghost" onClick={() => setRejecting(null)}>Скасувати</Btn>
-                </span>
-            )}
-        </li>
-    );
-
-    return (<>
-        <section className={`${T.card} overflow-hidden`}>
-            <div className="px-3.5 py-2.5 border-b border-slate-100 text-[14px] font-bold text-slate-900 inline-flex items-center gap-2 w-full">
-                <FaCar size={12} className="text-indigo-500" /> Подали на оплату
-            </div>
-            {waiting.length === 0 ? <EmptyState icon={FaWallet} title="Нових заявок немає" hint="Людина сама подає км на оплату в «Монтажі»: Я → Пробіг → «Подати на оплату»." /> : (
-                <ul className="divide-y divide-slate-100">{waiting.map(x => <Row key={x.id} x={x} />)}</ul>
-            )}
-            {done.length > 0 && (
-                <button type="button" onClick={() => setShowDone(v => !v)} className="w-full py-2 border-t border-slate-100 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
-                    {showDone ? 'Сховати оплачені й відхилені' : `Оплачені й відхилені · ${done.length}`}
-                </button>
-            )}
-            {showDone && <ul className="divide-y divide-slate-100 border-t border-slate-100">{done.map(x => <Row key={x.id} x={x} />)}</ul>}
-        </section>
-
-        {data.pending.length > 0 && (
-            <section className={`${T.card} overflow-hidden`}>
-                <div className="px-3.5 py-2.5 border-b border-slate-100 text-[13.5px] font-bold text-slate-700">Накопичили, ще не подали</div>
-                <ul className="divide-y divide-slate-100">
-                    {data.pending.map((p, i) => (
-                        <li key={i} className="px-3.5 py-2 flex items-center gap-3 text-[13px]">
-                            <span className="min-w-0 flex-1 break-words font-semibold text-slate-800">{p.name}</span>
-                            <span className="text-slate-500">з {fmt(p.from)} · {p.days} дн.</span>
-                            <b className="tabular-nums">{kmTxt(p.km)}</b>
-                        </li>
-                    ))}
+                                {on && <PersonPay r={r} period={{ from, to }} today={today} canEdit={canEdit} hasCosts={data.hasCosts} perDiem={perDiem} saving={saving > 0} act={act} />}
+                            </li>
+                        );
+                    })}
                 </ul>
-            </section>
-        )}
-    </>);
-}
-
-/* ---------------------------------------------------------------------
- *  Пальне за свої гроші — повернути
- * ------------------------------------------------------------------- */
-function FuelTab({ me, canEdit, onCount }) {
-    const toast = useToast();
-    const [rows, setRows] = useState(null);
-    const [showDone, setShowDone] = useState(false);
-
-    const load = useCallback(async () => {
-        const { data } = await supabase.from('vehicle_expenses')
-            .select('id, expense_date, amount, liters, receipt_urls, receipt_fids, reimbursed_at, employee:employees!vehicle_expenses_employee_id_fkey(name), vehicle:vehicles(name, plate)')
-            .eq('paid_by', 'own').order('expense_date', { ascending: false }).limit(200);
-        const list = data || [];
-        onCount(list.filter(x => !x.reimbursed_at).length);
-        setRows(list);
-    }, [onCount]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const setDone = async (x, done) => {
-        const { error } = await supabase.from('vehicle_expenses')
-            .update({ reimbursed_at: done ? new Date().toISOString() : null, reimbursed_by: done ? me?.id || null : null }).eq('id', x.id);
-        if (error) { toast(humanError(error), 'error'); return; }
-        toast(done ? `${x.employee?.name}: повернуто ${uah(x.amount)}` : 'Знову до повернення', done ? 'success' : 'info');
-        load();
-    };
-
-    if (!rows) return <div className={T.card}><Skeleton rows={5} /></div>;
-    const waiting = rows.filter(x => !x.reimbursed_at);
-    const done = rows.filter(x => x.reimbursed_at);
-    const sum = waiting.reduce((s, x) => s + Number(x.amount || 0), 0);
-
-    const Row = ({ x }) => (
-        <li className="px-3.5 py-2.5 flex flex-wrap items-start gap-x-3 gap-y-1.5">
-            <div className="min-w-0 flex-1 basis-[200px]">
-                <div className="text-[13.5px] font-semibold text-slate-900 break-words">{x.employee?.name || '—'}</div>
-                <div className="text-[12px] text-slate-500 break-words">{fmt(x.expense_date)} · {vehicleTitle(x.vehicle)}{x.liters ? ` · ${Number(x.liters).toLocaleString('uk-UA')} л` : ''}</div>
-                {x.receipt_urls?.length > 0 && <PhotoThumbs photos={x.receipt_urls} fileIds={x.receipt_fids} className="mt-1.5 grid grid-cols-6 sm:grid-cols-10 gap-1.5" size={160} />}
-            </div>
-            <b className="text-[14px] tabular-nums text-slate-900">{uah(x.amount)}</b>
-            {canEdit && (x.reimbursed_at
-                ? <Btn size="sm" variant="ghost" icon={FaUndo} onClick={() => setDone(x, false)}>Повернуто {fmt(x.reimbursed_at)}</Btn>
-                : <Btn size="sm" variant="accent" icon={FaCheck} onClick={() => setDone(x, true)}>Повернуто</Btn>)}
-        </li>
-    );
-
-    return (
-        <section className={`${T.card} overflow-hidden`}>
-            <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center gap-2 text-[14px] font-bold text-slate-900">
-                <FaGasPump size={12} className="text-indigo-500" /> Заправлялись за свої
-                <span className="ml-auto text-[13px] font-normal text-slate-600">до повернення: <b className="text-slate-900 tabular-nums">{uah(sum)}</b></span>
-            </div>
-            {waiting.length === 0 ? <EmptyState icon={FaGasPump} title="Усе повернуто" /> : <ul className="divide-y divide-slate-100">{waiting.map(x => <Row key={x.id} x={x} />)}</ul>}
-            {done.length > 0 && (
-                <button type="button" onClick={() => setShowDone(v => !v)} className="w-full py-2 border-t border-slate-100 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
-                    {showDone ? 'Сховати повернуті' : `Повернуті · ${done.length}`}
-                </button>
-            )}
-            {showDone && <ul className="divide-y divide-slate-100 border-t border-slate-100">{done.map(x => <Row key={x.id} x={x} />)}</ul>}
+            </>}
+            {idle.length > 0 && busy.length > 0 && <p className="px-4 sm:px-5 py-3 border-t border-slate-200/80 text-[13px] text-slate-600">Не працювали: {idle.map(r => r.x.name).join(', ')}</p>}
         </section>
     );
 }

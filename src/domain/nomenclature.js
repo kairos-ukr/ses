@@ -21,3 +21,7 @@ export function nomFullName(path, name) {
     });
     return [...segs, n].join(' ').trim();
 }
+
+const UNIT_SHORT = { штука: 'шт', метри: 'м', метр: 'м', упаковка: 'уп', кілограм: 'кг', палет: 'пал.', пара: 'пара' };
+/** «Штука» → «шт», «Метри» → «м»: поруч із числом повна назва лише заважає. Невідому лишаємо як є */
+export const unitShort = (name) => (name ? UNIT_SHORT[String(name).trim().toLowerCase()] || name : 'шт');

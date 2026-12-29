@@ -23,21 +23,35 @@
   /* Тонкий скролбар замість системного — щоб не з'їдав ширину таблиць */
   .custom-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: #cfd6e4 transparent;
   }
   .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
   .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background-color: #cbd5e1;
+    background-color: #cfd6e4;
     border-radius: 8px;
     border: 2px solid transparent;
     background-clip: content-box;
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover { background-color: #a2adc5; }
 
   /* Смуга, яка гортається, але без видимого скролбара */
   .hide-scrollbar, .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
   .hide-scrollbar::-webkit-scrollbar, .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* Основа: чорнило, шрифт і рівні цифри — для всієї програми */
+@layer base {
+  body {
+    @apply font-sans text-slate-800 antialiased;
+    font-feature-settings: 'calt', 'kern';
+    background-color: #f5f6fa;
+    /* Останній рядок не лишається з одним коротким словом */
+    text-wrap: pretty;
+  }
+  h1, h2, h3, th { text-wrap: balance; }
+  input[type="checkbox"], input[type="radio"] { accent-color: #4c55bd; }
+  ::selection { background: #dfe3ff; }
 }
 
 /* Поля дати на мобільному Safari без цього стискаються до нечитабельного */
@@ -45,3 +59,13 @@ input[type="date"],
 input[type="datetime-local"] {
   min-height: 2.5rem;
 }
+
+/* Спільний фон усієї програми (власник 25.12.2026): один рівний світлий колір.
+   Змінюється тут одним місцем. Стоїть у Layout, shell, «Монтажі», сторінках входу. */
+.app-bg { background-color: #f5f6fa; }
+
+/* Рядок «одне · друге · третє» (Dots у ui/index.jsx). Переноситься цілими
+   частинами; крапка, що опинилась би на початку рядка, ховається за край. */
+.dots { display: flex; flex-wrap: wrap; margin-left: -0.95em; clip-path: inset(-3px -3px -3px 0.95em); }
+.dots > span { position: relative; padding-left: 0.95em; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
+.dots > span::before { content: '·'; position: absolute; left: 0; width: 0.95em; text-align: center; opacity: .65; }

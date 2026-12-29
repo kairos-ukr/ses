@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, memo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import * as Fa from "react-icons/fa";
+import * as Fa from "./ui/icons";
+import { T, Btn, SearchInput } from "./ui";
+import { PageHead } from "./ui/page";
 import { supabase } from "./supabaseClient";
 import Layout from "./Layout";
 import { loadEquipmentCatalog, equipmentLabel } from "./utils/equipmentCatalog";
@@ -26,7 +28,7 @@ const Modal = memo(({ children, closeModal, size = "md" }) => {
         <AnimatePresence>
             <motion.div
                 // ОПТИМІЗАЦІЯ: Прибрано backdrop-blur для плавності на Android
-                className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 sm:p-6"
+                className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] z-[100] flex items-center justify-center p-4 sm:p-6"
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeModal}
             >
                 <motion.div
@@ -46,7 +48,7 @@ const Modal = memo(({ children, closeModal, size = "md" }) => {
 
 const InputField = memo(({ icon, label, error, showPassword, onTogglePassword, ...props }) => (
     <div>
-        {label && <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">{label}</label>}
+        {label && <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5 ml-1">{label}</label>}
         <div className="relative">
             {icon && <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-lg">{icon}</span>}
             <input
@@ -66,7 +68,7 @@ const InputField = memo(({ icon, label, error, showPassword, onTogglePassword, .
 
 const TextAreaField = memo(({ label, error, ...props }) => (
     <div>
-        {label && <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">{label}</label>}
+        {label && <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5 ml-1">{label}</label>}
         <textarea
             {...props}
             className={`w-full border rounded-xl p-4 text-base sm:text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition bg-white border-slate-200 resize-none ${error ? 'border-red-500 focus:ring-red-200' : ''}`}
@@ -77,7 +79,7 @@ const TextAreaField = memo(({ label, error, ...props }) => (
 
 const SelectField = memo(({ icon, label, children, error, ...props }) => (
     <div>
-        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">{label}</label>
+        <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5 ml-1">{label}</label>
         <div className="relative">
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-lg">{icon}</span>
             <select {...props} className="w-full appearance-none border rounded-xl pl-12 pr-10 py-3.5 text-base sm:text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white border-slate-200">
@@ -113,9 +115,9 @@ const SearchableSelect = memo(({ options, value, onChange, icon, label, placehol
 
     return (
         <div ref={wrapperRef} className={disabled ? "opacity-50 pointer-events-none" : ""}>
-            {label && <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">{label}</label>}
+            {label && <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5 ml-1">{label}</label>}
             <div className="relative">
-                <button type="button" onClick={() => setIsOpen(!isOpen)} className="w-full border border-slate-200 rounded-xl pl-12 pr-10 py-3.5 text-base sm:text-sm text-left bg-white flex items-center justify-between focus:ring-2 focus:ring-indigo-500 outline-none">
+                <button type="button" onClick={() => setIsOpen(!isOpen)} className="w-full border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 pl-12 pr-10 py-3.5 text-base sm:text-sm text-left bg-white flex items-center justify-between outline-none">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-lg">{icon}</span>
                     <span className={`truncate ${selectedOption ? 'text-slate-800' : 'text-slate-500'}`}>{selectedOption ? selectedOption.label : placeholder}</span>
                     <Fa.FaChevronDown className={`transition-transform ${isOpen ? 'rotate-180' : ''} text-slate-400 flex-shrink-0`} />
@@ -124,7 +126,7 @@ const SearchableSelect = memo(({ options, value, onChange, icon, label, placehol
                 <AnimatePresence>
                     {isOpen && (
                         <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="absolute z-20 top-full mt-2 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
-                            <div className="p-2 sticky top-0 bg-white border-b border-slate-100">
+                            <div className="p-2 sticky top-0 bg-white border-b border-slate-200/80">
                                 <input type="text" autoFocus placeholder="Пошук..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-base sm:text-sm outline-none focus:border-indigo-500"/>
                             </div>
                             <ul>
@@ -169,7 +171,7 @@ const SerialNumberInput = ({ serials, onChange, max }) => {
 
     return (
         <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">
+            <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5 ml-1">
                 Серійні номери ({serials.length} / {max})
             </label>
             <div className="border border-slate-200 rounded-xl bg-white p-2 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-transparent transition-all">
@@ -204,7 +206,7 @@ const SerialNumberInput = ({ serials, onChange, max }) => {
                 )}
             </div>
             {/* Інформаційне повідомлення замість помилки */}
-            {serials.length < max && <p className="text-[10px] text-amber-500 mt-1 ml-1 font-medium">Ще можна додати {max - serials.length} шт. (не обов'язково)</p>}
+            {serials.length < max && <p className="text-[12px] text-amber-500 mt-1 ml-1 font-medium">Ще можна додати {max - serials.length} шт. (не обов'язково)</p>}
         </div>
     );
 };
@@ -376,47 +378,31 @@ export default function EquipmentPage() {
 
     return (
         <Layout>
-            <div className="p-4 sm:p-8 space-y-6 max-w-[1600px] mx-auto pb-safe min-h-[calc(100dvh-80px)] flex flex-col">
+            <div className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-6 pb-safe flex flex-col gap-4">
                 <NotificationSystem notification={notification} onDismiss={() => setNotification({ message: null })} />
                 <ConfirmationModal {...confirmDialog} onClose={() => setConfirmDialog({ isOpen: false })} />
 
                 {/* HEADER */}
-                <div className="flex flex-col gap-4 flex-none">
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                        <div>
-                            <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 tracking-tight flex items-center gap-2">
-                                <Fa.FaBolt className="text-indigo-600"/> Обладнання
-                            </h1>
-                            <p className="text-slate-500 text-sm mt-1">Облік та розподіл по об'єктах</p>
-                        </div>
-                        
-                        {/* Моделі тепер ведуться в одному місці — у прайсі на базі складської номенклатури */}
-                        <button onClick={() => navigate('/base_equip')} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold shadow-sm hover:bg-slate-50 transition-colors text-sm">
-                            <Fa.FaTags /> <span>Прайс і моделі</span>
-                        </button>
-                    </div>
-
-                    {/* SEARCH */}
-                    <div className="relative">
-                        <Fa.FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"/>
-                        <input type="text" placeholder="Пошук об'єкта..." value={installationSearch} onChange={e => {setInstallationSearch(e.target.value); setCurrentPage(1);}} className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-base sm:text-sm shadow-sm"/>
-                    </div>
-                </div>
+                <PageHead title="Обладнання на об'єктах">
+                    {/* Моделі тепер ведуться в одному місці — у прайсі на базі складської номенклатури */}
+                    <Btn icon={Fa.FaTags} onClick={() => navigate('/base_equip')}>Прайс і моделі</Btn>
+                </PageHead>
+                <SearchInput value={installationSearch} onChange={v => { setInstallationSearch(v); setCurrentPage(1); }} placeholder="Пошук об'єкта…" className="w-full sm:w-[340px]" />
 
                 {/* CONTENT */}
                 <div className="flex-1">
                     <AnimatePresence mode="wait">
-                            <motion.div key="installations" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-6">
+                            <motion.div key="installations" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4">
                                 {loading ? <div className="col-span-full text-center py-20 text-slate-400">Завантаження...</div> : 
                                 paginatedInstallations.length === 0 ? <div className="col-span-full text-center py-20 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200">Нічого не знайдено</div> :
                                 paginatedInstallations.map((inst) => (
-                                    <div key={inst.custom_id} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col">
+                                    <div key={inst.custom_id} className={`${T.card} p-4 flex flex-col`}>
                                         <div className="flex justify-between items-start mb-4">
                                             <div>
-                                                <h3 className="font-bold text-base sm:text-lg text-slate-800 leading-snug break-words">{inst.name || 'Без назви'}</h3>
+                                                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-800 leading-snug break-words">{inst.name || 'Без назви'}</h3>
                                                 <p className="text-xs text-slate-500 font-medium">{inst.clients?.name}</p>
                                             </div>
-                                            <span className="text-xs font-mono font-bold bg-slate-100 text-slate-500 px-2 py-1 rounded">#{inst.custom_id}</span>
+                                            <span className="text-[13px] tabular-nums text-slate-500 whitespace-nowrap ml-3">СЕС-{inst.custom_id}</span>
                                         </div>
                                         
                                         <div className="flex-1 space-y-2 mb-4 overflow-y-auto max-h-60 pr-1 custom-scrollbar">
@@ -433,28 +419,28 @@ export default function EquipmentPage() {
                                                 }
 
                                                 return (
-                                                    <div key={item.id} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                                                    <div key={item.id} className="flex items-center justify-between py-2.5 border-t border-slate-200/80">
                                                         <div className="flex items-center gap-3">
                                                             <div className={`p-2 rounded-lg ${color}`}><Icon /></div>
                                                             <div>
-                                                                <p className="text-sm font-bold text-slate-700">{item.equipment?.name}</p>
-                                                                <p className="text-[10px] text-slate-400 font-mono">
+                                                                <p className="text-[14px] font-medium text-slate-800 break-words">{item.equipment?.name}</p>
+                                                                <p className="text-[12px] text-slate-400 tabular-nums">
                                                                     {item.equipment?.category === 'solar_panel' ? 'Панель' : serialDisplay}
                                                                 </p>
                                                             </div>
                                                         </div>
                                                         <div className="flex items-center gap-1">
-                                                            <span className="text-xs font-bold text-slate-600 mr-2">x{item.quantity}</span>
-                                                            <button onClick={() => setModal({ type: 'viewDetails', data: item })} className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg"><Fa.FaEye/></button>
-                                                            <button onClick={() => setModal({ type: 'editDetails', data: item })} className="p-1.5 text-amber-500 hover:bg-amber-50 rounded-lg"><Fa.FaPencilAlt/></button>
-                                                            <button onClick={() => removeEquipment(item.id)} className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"><Fa.FaTrash/></button>
+                                                            <span className="text-[13.5px] font-semibold text-slate-800 tabular-nums mr-1 whitespace-nowrap">{item.quantity} шт</span>
+                                                            <button onClick={() => setModal({ type: 'viewDetails', data: item })} aria-label="Деталі" className="w-9 h-9 inline-flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg"><Fa.FaEye/></button>
+                                                            <button onClick={() => setModal({ type: 'editDetails', data: item })} aria-label="Змінити" className="w-9 h-9 inline-flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg"><Fa.FaPencilAlt/></button>
+                                                            <button onClick={() => removeEquipment(item.id)} aria-label="Зняти" className="w-9 h-9 inline-flex items-center justify-center text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg"><Fa.FaTrash/></button>
                                                         </div>
                                                     </div>
                                                 );
-                                            }) : <p className="text-sm text-slate-400 italic text-center py-4">Обладнання відсутнє</p>}
+                                            }) : <p className="text-[13.5px] text-slate-500 text-center py-4">Обладнання відсутнє</p>}
                                         </div>
                                         
-                                        <button onClick={() => setModal({type: 'assign', data: inst})} className="w-full py-2.5 border-2 border-dashed border-indigo-200 text-indigo-600 rounded-xl font-bold hover:bg-indigo-50 transition-colors flex items-center justify-center gap-2"><Fa.FaPlus/> Додати</button>
+                                        <Btn variant="soft" icon={Fa.FaPlus} onClick={() => setModal({type: 'assign', data: inst})} className="w-full">Додати</Btn>
                                     </div>
                                 ))}
                             </motion.div>
@@ -497,16 +483,16 @@ function AssignEquipmentModal({ closeModal, installation, onAssign, equipmentCat
     return (
         <Modal closeModal={closeModal} size="md">
             <form onSubmit={handleSubmit} className="flex flex-col h-full overflow-hidden">
-                <div className="flex-none p-6 border-b border-slate-100"><h3 className="text-xl font-bold text-slate-800">Додати на об'єкт</h3><p className="text-sm text-indigo-600">{installation.name}</p></div>
+                <div className="flex-none p-6 border-b border-slate-200/80"><h3 className="text-xl font-bold text-slate-800">Додати на об'єкт</h3><p className="text-sm text-indigo-600">{installation.name}</p></div>
                 <div className="flex-1 overflow-y-auto p-6 space-y-4">
                     
                     {/* Category Filter */}
                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Фільтр категорій</label>
+                        <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5 ml-1">Фільтр категорій</label>
                         <div className="flex flex-wrap gap-2">
-                            <button type="button" onClick={() => setCategoryFilter('')} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${!categoryFilter ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`}>Всі</button>
+                            <button type="button" onClick={() => setCategoryFilter('')} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${!categoryFilter ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>Всі</button>
                             {categories.map(cat => (
-                                <button key={cat.id} type="button" onClick={() => setCategoryFilter(cat.id)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${categoryFilter === cat.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{cat.l}</button>
+                                <button key={cat.id} type="button" onClick={() => setCategoryFilter(cat.id)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${categoryFilter === cat.id ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>{cat.l}</button>
                             ))}
                         </div>
                     </div>
@@ -518,7 +504,7 @@ function AssignEquipmentModal({ closeModal, installation, onAssign, equipmentCat
                     </div>
                     <button type="button" onClick={() => { closeModal(); window.location.hash = '#/base_equip'; }} className="text-xs font-semibold text-indigo-600 hover:underline">Немає потрібної моделі? Додати в прайс</button>
                 </div>
-                <div className="flex-none p-6 flex justify-end gap-3 bg-slate-50 border-t border-slate-100 pb-safe">
+                <div className="flex-none p-6 flex justify-end gap-3 bg-slate-50 border-t border-slate-200/80 pb-safe">
                     <button type="button" onClick={closeModal} className="px-4 py-2 bg-white border border-slate-200 rounded-lg font-bold text-slate-600">Скасувати</button>
                     <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold shadow-lg">Додати</button>
                 </div>
@@ -543,23 +529,23 @@ function EquipmentDetailsModal({ closeModal, item }) {
     return (
         <Modal closeModal={closeModal} size="sm">
             <div className="flex flex-col h-full overflow-hidden">
-                <div className="flex-none p-6 border-b border-slate-100"><h3 className="text-lg font-bold text-slate-800">{item.equipment?.name}</h3></div>
+                <div className="flex-none p-6 border-b border-slate-200/80"><h3 className="text-lg font-bold text-slate-800">{item.equipment?.name}</h3></div>
                 <div className="flex-1 overflow-y-auto p-6 space-y-4">
                     {item.equipment?.category !== 'solar_panel' && (
                         <div className="flex flex-col border-b pb-4 gap-2">
                             <span className="text-slate-500 text-sm">Серійні номери</span>
                             <div className="flex flex-wrap gap-2">
                                 {serialDisplay.split(', ').map((sn, i) => (
-                                    <span key={i} className="bg-slate-100 text-slate-700 px-2 py-1 rounded text-xs font-mono border border-slate-200">{sn}</span>
+                                    <span key={i} className="bg-slate-100 text-slate-700 px-2 py-1 rounded text-xs tabular-nums border border-slate-200">{sn}</span>
                                 ))}
                             </div>
                         </div>
                     )}
                     
                     {item.equipment?.category !== 'solar_panel' && item.equipment?.category !== 'battery' && (item.login || item.password) && (
-                        <div className="bg-slate-50 p-3 rounded-lg space-y-2 border border-slate-100">
+                        <div className="bg-slate-50 p-3 rounded-lg space-y-2 border border-slate-200/80">
                             <div className="flex justify-between text-sm"><span className="text-slate-500">Логін</span><span className="font-bold">{item.login}</span></div>
-                            <div className="flex justify-between text-sm items-center"><span className="text-slate-500">Пароль</span><div className="flex gap-2 items-center"><span className="font-mono">{showPass ? item.password : '••••••'}</span><button onClick={() => setShowPass(!showPass)} className="text-slate-400"><Fa.FaEye/></button></div></div>
+                            <div className="flex justify-between text-sm items-center"><span className="text-slate-500">Пароль</span><div className="flex gap-2 items-center"><span className="tabular-nums">{showPass ? item.password : '••••••'}</span><button onClick={() => setShowPass(!showPass)} className="text-slate-400"><Fa.FaEye/></button></div></div>
                         </div>
                     )}
                     {/* Fixed alignment for Responsible */}
@@ -620,7 +606,7 @@ function EditDetailsModal({ closeModal, onSubmit, initialData, employees, loadin
     return (
         <Modal closeModal={closeModal} size="lg">
             <form onSubmit={handleSubmit} className="flex flex-col h-full overflow-hidden">
-                <div className="flex-none p-6 md:p-8 border-b border-slate-100">
+                <div className="flex-none p-6 md:p-8 border-b border-slate-200/80">
                     <h3 className="text-xl font-bold text-slate-800 mb-1">Редагувати деталі</h3>
                     <div className="flex items-center gap-2 text-sm text-indigo-600 font-medium">
                         <span className="bg-indigo-50 px-2 py-0.5 rounded">{equipment?.name}</span>
@@ -638,7 +624,7 @@ function EditDetailsModal({ closeModal, onSubmit, initialData, employees, loadin
                     {/* --- LOGIN / PASS (Only for Inverter/Logger) --- */}
                     {isSmart && (
                         <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-4">
-                            <p className="font-bold text-blue-800 text-xs uppercase tracking-wider">Облікові дані</p>
+                            <p className="font-bold text-blue-800 text-xs r">Облікові дані</p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <InputField name="login" label="Логін" icon={<Fa.FaUserCircle/>} value={formData.login} onChange={handleChange} />
                                 <InputField name="password" label="Пароль" icon={<Fa.FaKey/>} type={showPassword ? "text" : "password"} value={formData.password} onChange={handleChange} showPassword={showPassword} onTogglePassword={() => setShowPassword(!showPassword)} />
@@ -653,7 +639,7 @@ function EditDetailsModal({ closeModal, onSubmit, initialData, employees, loadin
                     </SelectField>
                 </div>
                 
-                <div className="flex-none flex justify-end gap-3 p-6 bg-slate-50/50 rounded-b-2xl border-t border-slate-100 pb-safe">
+                <div className="flex-none flex justify-end gap-3 p-6 bg-slate-50/50 rounded-b-2xl border-t border-slate-200/80 pb-safe">
                     <button type="button" onClick={closeModal} className="px-5 py-2.5 bg-white border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition">Скасувати</button>
                     <button 
                         type="submit" 

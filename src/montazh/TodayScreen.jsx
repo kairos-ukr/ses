@@ -12,12 +12,12 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaRoute, FaPhone, FaBoxOpen, FaArrowRight, FaUmbrellaBeach, FaListUl, FaClipboardList, FaCheckCircle, FaCloudUploadAlt } from 'react-icons/fa';
+import { FaRoute, FaPhone, FaBoxOpen, FaArrowRight, FaUmbrellaBeach, FaListUl, FaClipboardList, FaCheckCircle, FaCloudUploadAlt } from '../ui/icons';
 import { localAll, reportKey } from './local';
 import { REPORT_SENT_EVENT } from './report';
 
 import { supabase } from '../supabaseClient';
-import { Linkify, useToast, humanError } from '../ui';
+import { Dots, Linkify, useToast, humanError } from '../ui';
 import { getStageGroupLabel } from '../domain/stages';
 import {
     useMontazh, useFresh, useNow, isReportTime, isoDay, shiftDay, fmtDay, relDay, OFF_KEYS, OFF_LABEL, loadObjects, groupVisits, visitTitle,
@@ -195,10 +195,10 @@ export default function TodayScreen() {
                                 {i === 0 ? (evening ? 'Завтра їдемо' : 'Їдемо') : 'Далі'}
                             </Label>
                             <div className="text-[19px] font-bold leading-snug break-words">{visitTitle(v, objects)}</div>
-                            {v.trip && <Pill tone="warn" className="mt-1">відрядження · добові</Pill>}
+                            {v.trip && <Pill tone="warn" className="mt-1">відрядження, добові</Pill>}
                             {o && (
                                 <div className="text-[14px] text-slate-600 mt-0.5 break-words">
-                                    {[placeOf(o), kwText(o.capacity_kw), o.station_type].filter(Boolean).join(' · ')}
+                                    <Dots items={[placeOf(o), kwText(o.capacity_kw), o.station_type]} />
                                 </div>
                             )}
                             {team.length > 0 && (
@@ -215,11 +215,11 @@ export default function TodayScreen() {
                                 const st = ISSUE[d.status] || { label: d.status, tone: 'neutral' };
                                 const n = d.items?.[0]?.count;
                                 return (
-                                    <div key={d.id} className="mt-3 flex items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 px-3 py-2.5">
+                                    <div key={d.id} className="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-slate-300 px-3 py-2.5">
                                         <FaBoxOpen size={17} className="flex-shrink-0 text-slate-700" />
                                         <div className="min-w-0 flex-1">
                                             <div className="text-[14.5px] font-bold">Забрати на складі</div>
-                                            <div className="text-[13px] text-slate-600 break-words">{[d.doc_number, n ? `${n} поз.` : null, d.warehouse?.name].filter(Boolean).join(' · ')}</div>
+                                            <div className="text-[13px] text-slate-600 break-words"><Dots items={[d.doc_number, n ? `${n} поз.` : null, d.warehouse?.name]} /></div>
                                         </div>
                                         <Pill tone={st.tone}>{st.label}</Pill>
                                     </div>
@@ -294,12 +294,12 @@ export default function TodayScreen() {
                 <Card>
                     <Label icon={FaListUl} right={tasks.length || null}>Мої задачі</Label>
                     {tasks.length === 0 ? <Empty>Відкритих задач немає</Empty> : tasks.slice(0, 3).map((t, i) => (
-                        <div key={t.custom_id} className={`flex items-start gap-3 py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                        <div key={t.custom_id} className={`flex items-start gap-3 py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                             <Check label="Виконано" onClick={() => completeTask(t)} disabled={!canWrite} />
                             <div className="min-w-0 flex-1 pt-0.5">
                                 <div className="text-[15px] font-semibold text-slate-900 break-words whitespace-pre-line"><Linkify>{plainText(t.task_text)}</Linkify></div>
                                 <div className="text-[13px] text-slate-500">
-                                    {[t.installation?.name, t.due_date ? `до ${relDay(t.due_date).toLowerCase()}` : null].filter(Boolean).join(' · ')}
+                                    <Dots items={[t.installation?.name, t.due_date ? `до ${relDay(t.due_date).toLowerCase()}` : null]} />
                                 </div>
                             </div>
                         </div>

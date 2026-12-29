@@ -15,10 +15,10 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaClipboardCheck, FaSyncAlt, FaUsers, FaExclamationTriangle, FaMoneyBillWave, FaPen } from 'react-icons/fa';
+import { FaClipboardCheck, FaSyncAlt, FaUsers, FaExclamationTriangle, FaMoneyBillWave, FaPen } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { T, Chip, Bar, Segmented, Skeleton, EmptyState, IconBtn, Tip, useToast, humanError } from '../ui';
+import { Dots, T, Chip, Bar, Segmented, Skeleton, EmptyState, IconBtn, Tip, useToast, humanError } from '../ui';
 import { fetchAll } from '../utils/fetchAll';
 import { loadReportReminders } from '../utils/settings';
 
@@ -208,19 +208,17 @@ export default function ReportsAnalytics() {
                 </div>
 
                 <div className={`${T.card} overflow-hidden`}>
-                    <div className="px-4 py-2.5 border-b border-slate-100 text-[13.5px] font-bold text-slate-900 flex items-center gap-2">
+                    <div className="px-4 py-2.5 border-b border-slate-200/80 text-[13.5px] font-bold text-slate-900 flex items-center gap-2">
                         <FaUsers size={12} className="text-slate-400" /> Бригади
                         <Tip text="Виїзд зараховуємо тому, хто подав звіт. Якщо звіту немає — бригадиру, закріпленому за об'єктом (коли він їхав), інакше бригадиру з бригади." />
                     </div>
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {stats.crews.map(c => (
                             <li key={c.id} className="px-4 py-2.5 grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center">
                                 <div className="min-w-0">
                                     <div className="text-[13.5px] font-semibold text-slate-900 break-words">{c.name}</div>
                                     <div className="text-[12px] text-slate-500 break-words">
-                                        виїздів {c.visits} · звітів {c.reports} · вчасно {c.onTime}
-                                        {c.times.length > 0 && ` · зазвичай о ${hhmm(median(c.times))}`}
-                                        {c.last && ` · останній ${dayLabel(c.last)}`}
+                                        <Dots items={[`виїздів ${c.visits}`, `звітів ${c.reports}`, `вчасно ${c.onTime}`, c.times.length > 0 && `зазвичай о ${hhmm(median(c.times))}`, c.last && `останній ${dayLabel(c.last)}`]} />
                                     </div>
                                 </div>
                                 <div>
@@ -233,7 +231,7 @@ export default function ReportsAnalytics() {
                 </div>
 
                 <div className={`${T.card} overflow-hidden`}>
-                    <div className="px-4 py-2.5 border-b border-slate-100">
+                    <div className="px-4 py-2.5 border-b border-slate-200/80">
                         <Segmented value={view} onChange={setView} options={[
                             { value: 'reports', label: `Звіти · ${stats.reports.length}` },
                             { value: 'missing', label: `Без звіту · ${stats.missing.length}` },
@@ -241,7 +239,7 @@ export default function ReportsAnalytics() {
                     </div>
                     {view === 'reports' ? (
                         stats.reports.length === 0 ? <div className="px-4 py-6 text-center text-[13px] text-slate-400">Звітів за цей період немає</div> : (
-                            <ul className="divide-y divide-slate-100">
+                            <ul className="divide-y divide-slate-200/70">
                                 {stats.reports.map(r => (
                                     <li key={r.id}>
                                         <button type="button" onClick={() => navigate(`/project/${r.installation_custom_id}?tab=reports&r=${r.id}`)}
@@ -252,7 +250,7 @@ export default function ReportsAnalytics() {
                                                 <span className="text-[13.5px] font-semibold text-slate-900 break-words min-w-0">{r.objName}</span>
                                             </div>
                                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] text-slate-600">
-                                                <span>подав <b className="text-slate-800">{r.author}</b> · {kyivDay(r.submitted_at) === r.work_date ? 'о' : new Date(r.submitted_at).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Kyiv' }) + ' о'} {kyivTime(r.submitted_at)}</span>
+                                                <span><Dots items={[<>подав <b className="text-slate-800">{r.author}</b></>, <>{kyivDay(r.submitted_at) === r.work_date ? 'о' : new Date(r.submitted_at).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Kyiv' }) + ' о'} {kyivTime(r.submitted_at)}</>]} /></span>
                                                 {WHEN[r.when]}
                                                 {r.day_status && r.day_status !== 'ok' && <Chip tone="danger" icon={FaExclamationTriangle}>проблема</Chip>}
                                                 {r.money_amount != null && <Chip tone="ok" icon={FaMoneyBillWave}>гроші</Chip>}
@@ -269,7 +267,7 @@ export default function ReportsAnalytics() {
                         )
                     ) : (
                         stats.missing.length === 0 ? <div className="px-4 py-6 text-center text-[13px] text-slate-400">Без звіту нічого — усі виїзди зі звітом</div> : (
-                            <ul className="divide-y divide-slate-100">
+                            <ul className="divide-y divide-slate-200/70">
                                 {stats.missing.map(m => (
                                     <li key={m.key} className="px-4 py-2.5">
                                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

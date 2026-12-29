@@ -13,11 +13,11 @@
 // =====================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { FaClipboardCheck, FaUsers, FaUserTie, FaMoon, FaTimes, FaUserPlus } from 'react-icons/fa';
+import { FaClipboardCheck, FaUsers, FaUserTie, FaMoon, FaTimes, FaUserPlus } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Skeleton, Switch, Segmented, Picker, Tip, useToast, humanError } from '../ui';
+import { Dots, T, Skeleton, Switch, Segmented, Picker, Tip, useToast, humanError } from '../ui';
 import { loadReportReminders, saveSetting } from '../utils/settings';
 
 const WHO = [
@@ -95,14 +95,14 @@ export default function ReportReminders() {
 
     return (
         <div className={`${T.card} overflow-hidden`}>
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
-                <h2 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2">
+            <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center gap-2">
+                <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2">
                     <FaClipboardCheck size={13} className="text-indigo-500" /> Звіти бригад: сповіщення
                 </h2>
                 <Tip text="Нагадування бригаді й вечірнє зведення надсилає бот — нові години діють після оновлення бота на сервері. Повідомлення менеджеру про надісланий звіт іде одразу." />
             </div>
             {!cfg ? <Skeleton rows={4} /> : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-slate-200/70">
                     {row('crew', FaUsers, 'Бригаді: нагадати про звіт', 'Поки звіту немає — нагадуємо', 'Не нагадуємо', (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                             {timeInput('first', 'О')}
@@ -141,10 +141,11 @@ export default function ReportReminders() {
                     ))}
                     {reach && (
                         <li className="px-4 py-2.5 bg-slate-50/70 text-[12.5px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span>Монтажників: <b className="text-slate-900">{reach.installers}</b></span>
-                            <span>· Telegram підключили <b className={reach.tg ? 'text-slate-900' : 'text-rose-600'}>{reach.tg}</b></span>
-                            <span>· сповіщення на телефоні — <b className={reach.push ? 'text-slate-900' : 'text-rose-600'}>{reach.push}</b></span>
-                            <Tip text="Решта бачить нагадування лише тоді, коли відкриває «Монтаж». Увімкнути сповіщення й підключити Telegram кожен може в «Монтажі» → «Я» → «Сповіщення»." />
+                            <Dots items={[
+                                <>Монтажників: <b className="text-slate-900">{reach.installers}</b></>,
+                                <>Telegram підключили: <b className={reach.tg ? 'text-slate-900' : 'text-rose-600'}>{reach.tg}</b></>,
+                                <span className="inline-flex items-center gap-1.5"><span>сповіщення на телефоні: <b className={reach.push ? 'text-slate-900' : 'text-rose-600'}>{reach.push}</b></span><Tip text="Решта бачить нагадування лише тоді, коли відкриває «Монтаж». Увімкнути сповіщення й підключити Telegram кожен може в «Монтажі» → «Я» → «Сповіщення»." /></span>,
+                            ]} />
                         </li>
                     )}
                 </ul>

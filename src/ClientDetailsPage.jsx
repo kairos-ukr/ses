@@ -1,15 +1,31 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import {
-  FaArrowLeft, FaPhone, FaMapMarkerAlt, FaBuilding, FaHandshake,
-  FaHardHat, FaExternalLinkAlt, FaBolt, FaCalendarAlt, FaProjectDiagram,
-} from "react-icons/fa";
-import { supabase } from "./supabaseClient";
-import Layout from "./Layout";
-import { T, Chip, Card, EmptyState, Skeleton, Linkify, useToast, humanError } from "./ui";
-import { getObjectStatus, PAYMENT_STATUSES, canSeeMoney } from "./domain/objects";
-import { useAuth } from "./AuthProvider";
-import ClientDeals from "./pages/ClientDeals";
+// =====================================================================
+//  K-CORE · Картка клієнта
+//
+//  Угорі — хто це, як зв'язатись і що можна зробити (подзвонити,
+//  створити КП, змінити дані). Нижче — його об'єкти, гроші, резерви й
+//  продажі (ClientDeals). Якщо номер телефону записано ще на когось,
+//  зверху видно на кого, і картки можна об'єднати (SameNumber).
+// =====================================================================
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { FaArrowLeft, FaChevronRight, FaEdit, FaFileInvoiceDollar, FaHandshake } from './ui/icons';
+
+import { supabase } from './supabaseClient';
+import Layout from './Layout';
+import { Dots, T, Btn, Chip, Skeleton, Linkify, useToast, humanError } from './ui';
+import CallLink from './ui/CallLink';
+import StagePath from './ui/StagePath';
+import { getObjectStatus, isObjectActive, PAYMENT_STATUSES, canSeeMoney } from './domain/objects';
+import { getStageGroupLabel } from './domain/stages';
+import { clientPlace, clientTitle } from './domain/clients';
+import { kw } from './domain/pipeline';
+import { useAuth } from './AuthProvider';
+import ClientDeals from './pages/ClientDeals';
+import ClientForm from './pages/clients/ClientForm';
+import SameNumber from './pages/clients/SameNumber';
+
+const day = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 
 export default function ClientDetailsPage() {
   const auth = useAuth();
@@ -20,145 +36,120 @@ export default function ClientDetailsPage() {
   const [client, setClient] = useState(null);
   const [objects, setObjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
-      const { data: clientData, error: clientError } = await supabase
-        .from('clients').select('*').eq('custom_id', id).single();
-      if (clientError) throw clientError;
-      if (!clientData) { toast('Клієнта не знайдено', 'error'); navigate('/clients'); return; }
-      setClient(clientData);
-
-      const { data: objData, error: objError } = await supabase
-        .from('installations')
+      const { data: c, error } = await supabase.from('clients').select('*').eq('custom_id', id).maybeSingle();
+      if (error) throw error;
+      if (!c) { toast('Клієнта не знайдено', 'error'); navigate('/clients', { replace: true }); return; }
+      const { data: objs, error: e2 } = await supabase.from('installations')
         .select('custom_id, name, status, workflow_stage, capacity_kw, payment_status, responsible_emp_id, currency, exchange_rate, created_at')
-        .eq('client_id', clientData.custom_id)
-        .order('created_at', { ascending: false });
-      if (objError) throw objError;
-      setObjects(objData || []);
-    } catch (error) {
-      toast(humanError(error), 'error');
+        .eq('client_id', c.custom_id).order('created_at', { ascending: false });
+      if (e2) throw e2;
+      setClient(c);
+      setObjects(objs || []);
+    } catch (e) {
+      toast(humanError(e), 'error');
       navigate('/clients');
     } finally {
       setLoading(false);
     }
   }, [id, navigate, toast]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setLoading(true); load(); }, [load]);
 
-  const formatDate = (d) => d ? new Date(d).toLocaleDateString('uk-UA') : '—';
-
-  if (loading) {
-    return (
-      <Layout>
-        <div className="p-6"><Skeleton rows={8} /></div>
-      </Layout>
-    );
-  }
-
+  if (loading) return <Layout><div className="p-3 sm:p-6 max-w-[1200px] mx-auto"><div className={T.card}><Skeleton rows={8} /></div></div></Layout>;
   if (!client) return null;
+
+  const facts = [
+    ['Звідки', clientPlace(client)],
+    ["Тип об'єкта", client.object_type],
+    ['Наша компанія', client.working_company],
+    ['Перший контакт', day(client.first_contact)],
+  ].filter(([, v]) => v);
 
   return (
     <Layout>
-      <div className="p-4 sm:p-6 max-w-[1200px] mx-auto space-y-4">
-
-        <button onClick={() => navigate('/clients')}
-          className="inline-flex items-center gap-1.5 text-[12px] font-bold text-indigo-600 hover:text-indigo-800">
-          <FaArrowLeft size={11} /> Усі клієнти
+      <div className="p-3 sm:px-7 sm:py-6 max-w-[1300px] mx-auto space-y-4 text-slate-800">
+        <button type="button" onClick={() => navigate('/clients')}
+          className={T.link}>
+          <FaArrowLeft size={12} /> До клієнтів
         </button>
 
-        {/* CONTACT CARD */}
-        <Card>
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl font-bold text-slate-900 tracking-tight">{client.company_name || client.name}</h1>
-                <span className={T.mono}>ID {client.custom_id}</span>
-                {client.is_subcontract && (
-                  <Chip tone="warn" icon={FaHandshake}>{client.contractor_company || 'Субпідряд'}</Chip>
-                )}
-              </div>
-              {client.company_name && <p className="text-[13px] text-slate-500 mt-0.5">{client.name}</p>}
-            </div>
-            {client.working_company && <Chip tone="accent">{client.working_company}</Chip>}
+        <header className="flex flex-wrap items-start gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-[260px]">
+            <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em] break-words">{clientTitle(client)}</h1>
+            <p className="mt-1 text-[13px] text-slate-600 break-words"><Dots items={[client.company_name ? client.name : null, `ID ${client.custom_id}`]} /></p>
+            {client.is_subcontract && <div className="mt-2"><Chip tone="warn" icon={FaHandshake}>{client.contractor_company || 'Субпідряд'}</Chip></div>}
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-            <div className={`${T.inset} px-3 py-2.5 flex items-center gap-2.5`}>
-              <FaPhone className="text-slate-400 flex-shrink-0" size={13} />
-              {client.phone
-                ? <a href={`tel:${client.phone}`} className="text-[13px] font-bold text-indigo-700">{client.phone}</a>
-                : <span className="text-[13px] text-slate-400">Телефон не вказано</span>}
-            </div>
-            <div className={`${T.inset} px-3 py-2.5 flex items-center gap-2.5`}>
-              <FaMapMarkerAlt className="text-slate-400 flex-shrink-0" size={13} />
-              <span className="text-[13px] font-semibold text-slate-700">
-                {[client.populated_place, client.oblast].filter(Boolean).join(', ') || 'Локація не вказана'}
-              </span>
-            </div>
-            <div className={`${T.inset} px-3 py-2.5 flex items-center gap-2.5`}>
-              <FaBuilding className="text-slate-400 flex-shrink-0" size={13} />
-              <span className="text-[13px] font-semibold text-slate-700">{client.object_type || 'Тип об\'єкта не вказано'}</span>
-            </div>
-            <div className={`${T.inset} px-3 py-2.5 flex items-center gap-2.5`}>
-              <FaCalendarAlt className="text-slate-400 flex-shrink-0" size={13} />
-              <span className="text-[13px] font-semibold text-slate-700">Перший контакт: {formatDate(client.first_contact)}</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <CallLink phone={client.phone} who="Подзвонити" name={client.name} />
+            {auth.can('offers', 'add') && <Btn variant="accent" icon={FaFileInvoiceDollar} onClick={() => navigate(`/offers/new?client=${client.custom_id}`)}>Створити КП</Btn>}
+            {auth.can('clients', 'edit') && <Btn icon={FaEdit} onClick={() => setEditing(true)}>Змінити дані</Btn>}
           </div>
+        </header>
 
-          {client.notes && (
-            <div className={`${T.inset} px-3 py-2.5 mt-3 text-[12.5px] text-slate-600 whitespace-pre-wrap break-words`}>
-              <Linkify>{client.notes}</Linkify>
-            </div>
-          )}
-        </Card>
+        <SameNumber key={`${client.custom_id}-${client.phone}`} client={client} count={objects.length}
+          onMerged={(keep) => { if (keep === client.custom_id) load(); else navigate(`/clients/${keep}`, { replace: true }); }} />
 
-        {/* OBJECTS LIST */}
-        <Card pad="p-0" className="overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center gap-2">
-            <FaHardHat className="text-indigo-500" size={13} />
-            <h3 className="text-[13.5px] font-extrabold text-slate-800">Об'єкти клієнта</h3>
-            <Chip tone="neutral">{objects.length}</Chip>
-          </div>
-
-          {objects.length === 0 ? (
-            <EmptyState icon={FaProjectDiagram} title="Об'єктів ще немає" hint="У цього клієнта поки немає жодного об'єкта в системі." />
-          ) : (
-            <div className="divide-y divide-slate-100">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+        <div className="min-w-0 space-y-4">
+        <section className={`${T.card} overflow-hidden`}>
+          <h2 className={`${T.h2} px-4 sm:px-5 pt-4 pb-2`}>Об'єкти {objects.length > 0 && <span className="ml-0.5 text-[13px] font-semibold text-slate-500 tabular-nums">{objects.length}</span>}</h2>
+          {objects.length === 0 ? <p className="px-4 sm:px-5 pb-4 text-[13.5px] text-slate-600">Об'єктів ще немає</p> : (
+            <ul className="divide-y divide-slate-200/70">
               {objects.map(o => {
-                const statusInfo = getObjectStatus(o.status);
+                const active = isObjectActive(o.status) && o.status !== 'on_hold';
                 // Стан оплати — лише по угодах, гроші яких людині відкриті
-                const paymentInfo = canSeeMoney(auth, o) ? PAYMENT_STATUSES[o.payment_status] || null : null;
+                const pay = canSeeMoney(auth, o) ? PAYMENT_STATUSES[o.payment_status] || null : null;
                 return (
-                  <a key={o.custom_id} href={`#/project/${o.custom_id}`} target="_blank" rel="noopener noreferrer"
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 transition-colors">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[13px] font-bold text-slate-900">{o.name || `Об'єкт #${o.custom_id}`}</span>
-                        <span className={T.mono}>СЕС-{o.custom_id}</span>
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap mt-1">
-                        <Chip tone={statusInfo.tone}>{statusInfo.label}</Chip>
-                        {paymentInfo && <Chip tone={paymentInfo.tone}>{paymentInfo.label}</Chip>}
-                        {o.capacity_kw && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                            <FaBolt className="text-amber-500" size={10} /> {o.capacity_kw} кВт
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <FaExternalLinkAlt className="text-slate-300 flex-shrink-0" size={12} />
-                  </a>
+                  <li key={o.custom_id}>
+                    <a href={`#/project/${o.custom_id}`} className="group px-4 sm:px-5 py-3 flex items-center gap-3 hover:bg-slate-50 transition-colors">
+                      <span className="min-w-0 flex-1 grid sm:grid-cols-[minmax(0,1fr)_170px_140px] gap-x-4 gap-y-1.5 items-center">
+                        <span className="min-w-0">
+                          <span className="block text-[14.5px] font-semibold text-slate-900 break-words group-hover:text-indigo-700">{o.name || `Об'єкт ${o.custom_id}`}</span>
+                          <span className="block text-[12.5px] text-slate-500"><Dots items={[`СЕС-${o.custom_id}`, kw(o.capacity_kw)]} /></span>
+                        </span>
+                        <span className="flex sm:flex-col flex-wrap items-center sm:items-start gap-x-2.5 gap-y-1">
+                          <StagePath stage={o.workflow_stage} finished={o.status === 'completed'} off={!isObjectActive(o.status) && o.status !== 'completed'} />
+                          <span className="text-[13px] text-slate-700">{active ? getStageGroupLabel(o.workflow_stage) : getObjectStatus(o.status).label}</span>
+                        </span>
+                        <span>{pay && <Chip tone={pay.tone}>{pay.label}</Chip>}</span>
+                      </span>
+                      <FaChevronRight className="text-slate-400 group-hover:text-indigo-600 flex-shrink-0" size={12} />
+                    </a>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
-        </Card>
+        </section>
 
         {/* Гроші, резерв і продажі — напряму на клієнта, без об'єкта */}
         <ClientDeals client={client} objects={objects} />
+        </div>
+
+        <aside className="space-y-4 order-first lg:order-none">
+          {(facts.length > 0 || !client.phone) && (
+            <section className={`${T.card} px-5 pt-4 pb-2`}>
+              <h2 className={`${T.h2} mb-1.5`}>Дані клієнта</h2>
+              <dl className="divide-y divide-slate-200/70">
+                {!client.phone && <div className="py-2.5 flex items-baseline justify-between gap-4"><dt className="text-[13px] text-slate-500">Телефон</dt><dd className="text-[13.5px] font-medium text-amber-700">не вказано</dd></div>}
+                {facts.map(([l, v]) => <div key={l} className="py-2.5 flex items-baseline justify-between gap-4"><dt className="text-[13px] text-slate-500">{l}</dt><dd className="min-w-0 text-right text-[13.5px] font-medium text-slate-900 break-words">{v}</dd></div>)}
+              </dl>
+            </section>
+          )}
+          {client.notes && (
+            <section className={`${T.card} px-5 py-4`}>
+              <h2 className={T.h2}>Примітки</h2>
+              <div className="mt-2 text-[13.5px] leading-relaxed text-slate-700 whitespace-pre-wrap break-words"><Linkify>{client.notes}</Linkify></div>
+            </section>
+          )}
+        </aside>
+        </div>
       </div>
+      <ClientForm isOpen={editing} client={client} onClose={() => setEditing(false)} onSaved={(c) => { setEditing(false); setClient(c); }} />
     </Layout>
   );
 }

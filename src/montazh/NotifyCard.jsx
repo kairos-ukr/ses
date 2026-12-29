@@ -10,7 +10,7 @@
 // =====================================================================
 
 import React, { useEffect, useState } from 'react';
-import { FaBell, FaTelegramPlane, FaCheck } from 'react-icons/fa';
+import { FaBell, FaTelegramPlane, FaCheck } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { usePushDevice } from '../ui/PushPrompt';
@@ -52,7 +52,7 @@ export default function NotifyCard({ who, canWrite }) {
             {showPush && <div className="py-1">
                 <div className="flex items-center gap-2">
                     <span className="text-[15px] font-bold text-slate-900 flex-1">На цьому телефоні</span>
-                    {pushOn && <Pill tone="ok"><FaCheck size={9} /> увімкнено</Pill>}
+                    {pushOn && <Pill tone="ok" icon={FaCheck}>увімкнено</Pill>}
                 </div>
                 <p className="text-[13.5px] text-slate-600 mt-0.5">{pushText}</p>
                 {canWrite && (push.state === 'default' || (push.state === 'granted' && !push.subscribed)) && (
@@ -66,11 +66,11 @@ export default function NotifyCard({ who, canWrite }) {
                 )}
             </div>}
 
-            <div className={showPush ? 'pt-2.5 mt-2.5 border-t border-slate-100' : ''}>
+            <div className={showPush ? 'pt-2.5 mt-2.5 border-t border-slate-200/80' : ''}>
                 <div className="flex items-center gap-2">
                     <FaTelegramPlane size={15} className="text-sky-500 flex-shrink-0" />
                     <span className="text-[15px] font-bold text-slate-900 flex-1">Telegram</span>
-                    {tg === true && <Pill tone="ok"><FaCheck size={9} /> підключено</Pill>}
+                    {tg === true && <Pill tone="ok" icon={FaCheck}>підключено</Pill>}
                     {tg === false && <Pill>не підключено</Pill>}
                 </div>
                 {tg === false && (<>

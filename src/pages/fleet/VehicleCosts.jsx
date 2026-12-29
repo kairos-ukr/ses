@@ -13,10 +13,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     FaChevronLeft, FaChevronRight, FaChevronDown, FaPlus, FaTimes, FaCheck, FaPen, FaTrash, FaTools, FaGasPump, FaCamera,
-} from 'react-icons/fa';
+} from '../../ui/icons';
 
 import { supabase } from '../../supabaseClient';
-import { T, Btn, IconBtn, Chip, Skeleton, Tip, useToast, humanError } from '../../ui';
+import { Dots, T, Btn, IconBtn, Chip, Skeleton, Tip, useToast, humanError } from '../../ui';
 import { PhotoThumbs } from '../../ui/MediaViewer';
 import {
     EXPENSE_KINDS, PAID_BY, PAID_BY_LABEL, loadFleetMonth, uploadReceipts, lastOdometer, vehicleTitle,
@@ -27,7 +27,7 @@ const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() 
 const fmtDate = (s) => new Date(`${s}T12:00:00`).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
 const fmtL = (n) => `${(Math.round(Number(n) * 10) / 10).toLocaleString('uk-UA')} л`;
 const chip = (on) => `h-9 px-3 rounded-lg border text-[12.5px] font-semibold transition-colors ${on
-    ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`;
+    ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`;
 
 /** me — хто вносить ({ id, name }); can — { add, edit, delete } */
 export default function VehicleCosts({ me, can, className = '' }) {
@@ -61,25 +61,27 @@ export default function VehicleCosts({ me, can, className = '' }) {
 
     return (
         <section className={`${T.card} overflow-hidden ${className}`}>
-            <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-wrap items-center gap-2">
-                <h3 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2 mr-auto">
+            <div className="px-3.5 py-2.5 border-b border-slate-200/80 flex flex-wrap items-center gap-2">
+                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2 mr-auto">
                     <FaTools size={12} className="text-indigo-500" /> Витрати на авто
                     <Tip width={290} text="Км — з одометра, який водії вносять щодня в «Монтажі». Пальне — з чеками від водіїв. ТО й ремонти вносить той, кому дали право «Витрати на авто»: запчастини й робота окремо." />
                 </h3>
-                <IconBtn variant="outline" icon={FaChevronLeft} label="Попередній місяць" onClick={() => setYm(m => shiftMonth(m, -1))} />
-                <span className="text-[13px] font-semibold text-slate-700 min-w-[120px] text-center">{monthTitle(ym)}</span>
-                <IconBtn variant="outline" icon={FaChevronRight} label="Наступний місяць" disabled={ym >= current} onClick={() => setYm(m => shiftMonth(m, 1))} />
+                <span className="inline-flex items-center gap-1.5">
+                    <IconBtn variant="outline" icon={FaChevronLeft} label="Попередній місяць" onClick={() => setYm(m => shiftMonth(m, -1))} />
+                    <span className="text-[13px] font-semibold text-slate-700 min-w-[116px] text-center whitespace-nowrap">{monthTitle(ym)}</span>
+                    <IconBtn variant="outline" icon={FaChevronRight} label="Наступний місяць" disabled={ym >= current} onClick={() => setYm(m => shiftMonth(m, 1))} />
+                </span>
             </div>
 
             {rows === null ? <Skeleton rows={4} /> : (<>
-                <div className="px-3.5 py-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2 border-b border-slate-100">
+                <div className="px-3.5 py-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2 border-b border-slate-200/80">
                     <Num label="усього за місяць" value={uah(sum.total)} strong />
                     <Num label={`пальне${sum.liters ? ` · ${fmtL(sum.liters)}` : ''}`} value={uah(sum.fuel)} />
                     <Num label="запчастини" value={uah(sum.parts)} />
                     <Num label="робота (ТО, ремонт)" value={uah(sum.labor)} />
                 </div>
                 {list.length === 0 ? <div className="px-3.5 py-6 text-center text-[13px] text-slate-400">Авто компанії ще не додані</div> : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {list.map(r => (
                             <VehicleRow key={r.v.id} r={r} open={open === r.v.id} onToggle={() => setOpen(o => (o === r.v.id ? null : r.v.id))}
                                 me={me} can={can} onChanged={load} />
@@ -118,7 +120,7 @@ function VehicleRow({ r, open, onToggle, me, can, onChanged }) {
                         {vehicleTitle(v)}
                         {v.status === 'repair' && <Chip tone="warn" className="ml-1.5 align-middle">у ремонті</Chip>}
                     </div>
-                    <div className="text-[12px] text-slate-500 break-words">{facts}</div>
+                    <div className="text-[12.5px] text-slate-500 break-words"><Dots text={facts} /></div>
                     <div className="flex flex-wrap gap-1.5 mt-1">
                         {r.fuelSum > 0 && <Chip tone="info" icon={FaGasPump}>{uah(r.fuelSum)}{r.liters ? ` · ${fmtL(r.liters)}` : ''}{r.per100 ? ` · ${(Math.round(r.per100 * 10) / 10).toLocaleString('uk-UA')} л/100` : ''}</Chip>}
                         {(r.parts > 0 || r.labor > 0) && <Chip tone="accent" icon={FaTools}>запч. {uah(r.parts)} · робота {uah(r.labor)}</Chip>}
@@ -132,7 +134,7 @@ function VehicleRow({ r, open, onToggle, me, can, onChanged }) {
             </button>
 
             {open && (
-                <div className="px-3.5 pb-3 pt-1 bg-slate-50/70 border-t border-slate-100 space-y-2.5">
+                <div className="px-3.5 pb-3 pt-1 bg-slate-50/70 border-t border-slate-200/80 space-y-2.5">
                     {can.add && !adding && (
                         <div className="flex flex-wrap gap-2 pt-1.5">
                             <Btn size="sm" variant="soft" icon={FaTools} onClick={() => { setAdding('service'); setEditing(null); }}>+ ТО / ремонт</Btn>
@@ -161,10 +163,10 @@ function VehicleRow({ r, open, onToggle, me, can, onChanged }) {
                     {r.reads.length > 0 && (
                         <details className="text-[12.5px] text-slate-600">
                             <summary className="cursor-pointer font-semibold text-slate-500 py-1">Показники одометра за місяць · {r.reads.length}</summary>
-                            <ul className="mt-1 divide-y divide-slate-100 bg-white rounded-lg border border-slate-200">
+                            <ul className="mt-1 divide-y divide-slate-200/70 bg-white rounded-lg border border-slate-200">
                                 {r.reads.map((m, i) => (
                                     <li key={i} className="px-3 py-1.5 flex justify-between gap-3">
-                                        <span>{fmtDate(m.log_date)} · {m.employee?.name || '—'}</span>
+                                        <span><Dots items={[fmtDate(m.log_date), m.employee?.name || '—']} /></span>
                                         <b className="tabular-nums">{kmText(m.odometer)}</b>
                                     </li>
                                 ))}
@@ -200,7 +202,7 @@ function ExpenseItem({ x, can, onEdit, onChanged }) {
                         {x.title && <span className="text-[13.5px] font-semibold text-slate-900 break-words">{x.title}</span>}
                     </div>
                     <div className="text-[12px] text-slate-500 mt-0.5 break-words">
-                        {[x.odometer ? kmText(x.odometer) : null, x.liters ? fmtL(x.liters) : null, PAID_BY_LABEL[x.paid_by], x.employee?.name, x.note].filter(Boolean).join(' · ')}
+                        <Dots items={[x.odometer ? kmText(x.odometer) : null, x.liters ? fmtL(x.liters) : null, PAID_BY_LABEL[x.paid_by], x.employee?.name, x.note]} />
                     </div>
                     {items.length > 0 && (
                         <ul className="mt-1.5 text-[12.5px] text-slate-700 space-y-0.5">
@@ -342,12 +344,12 @@ function ExpenseForm({ vehicle, row = null, kind: startKind = 'service', me, onC
                     <span className={T.label}>Позиції — запчастини й робота окремо</span>
                     <div className="mt-1 space-y-1.5">
                         {items.map((it, i) => (
-                            <div key={i} className={`flex flex-col sm:flex-row sm:items-center gap-1.5 ${i ? 'pt-1.5 border-t border-slate-100 sm:border-0 sm:pt-0' : ''}`}>
+                            <div key={i} className={`flex flex-col sm:flex-row sm:items-center gap-1.5 ${i ? 'pt-1.5 border-t border-slate-200/80 sm:border-0 sm:pt-0' : ''}`}>
                                 <div className="flex items-center gap-1.5">
                                     <span className="inline-flex rounded-lg border border-slate-200 overflow-hidden flex-shrink-0">
                                         {[['part', 'Запчастини'], ['work', 'Робота']].map(([k, l]) => (
                                             <button key={k} type="button" onClick={() => setItem(i, { kind: k })}
-                                                className={`h-9 px-2.5 text-[12px] font-semibold ${it.kind === k ? (k === 'part' ? 'bg-indigo-600 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-500'}`}>{l}</button>
+                                                className={`h-9 px-2.5 text-[12px] font-semibold ${it.kind === k ? (k === 'part' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700') : 'bg-white text-slate-500'}`}>{l}</button>
                                         ))}
                                     </span>
                                     <span className="ml-auto sm:hidden">
@@ -367,7 +369,7 @@ function ExpenseForm({ vehicle, row = null, kind: startKind = 'service', me, onC
                         <div className="flex flex-wrap items-center gap-2">
                             <Btn size="sm" variant="ghost" icon={FaPlus} onClick={() => setItems(list => [...list, { name: '', kind: 'part', cost: '' }])}>Позиція</Btn>
                             <span className="ml-auto text-[12.5px] text-slate-600 tabular-nums">
-                                запч. <b>{uah(parts)}</b> · робота <b>{uah(labor)}</b> · усього <b className="text-slate-900">{uah(parts + labor)}</b>
+                                <Dots items={[<>запч. <b>{uah(parts)}</b></>, <>робота <b>{uah(labor)}</b></>, <>усього <b className="text-slate-900">{uah(parts + labor)}</b></>]} />
                             </span>
                         </div>
                     </div>

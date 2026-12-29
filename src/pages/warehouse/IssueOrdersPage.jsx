@@ -13,12 +13,12 @@ import {
     FaPlus, FaTrash, FaHardHat, FaUserTie, FaWarehouse, FaCheck, FaBan,
     FaClipboardList, FaBoxOpen, FaPrint, FaLock, FaExclamationTriangle,
     FaChevronDown, FaTruckLoading, FaEdit,
-} from 'react-icons/fa';
+} from '../../ui/icons';
 import { supabase } from '../../supabaseClient';
 import { SUPPLY_TARGET_STATUSES, supplyTargetOptions } from '../../domain/objects';
 import { nomFullName } from '../../domain/nomenclature';
 import { useAuth } from '../../AuthProvider';
-import {
+import { Dots,
     T, Btn, IconBtn, Chip, Card, Field, Picker, Bar, EmptyState,
     Skeleton, Modal, useToast, useConfirm, humanError, num,
     useIsMobile,
@@ -470,7 +470,7 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                     </span>
                     <span className="text-[12.5px] font-black tabular-nums text-slate-900 flex-shrink-0">
                         {num(issued)}<span className="text-slate-400">/{num(requested)}</span>
-                        <span className="text-[9px] font-bold text-slate-400 ml-0.5">
+                        <span className="text-[12px] font-bold text-slate-400 ml-0.5">
                             {nom?.unit?.name || it.nomenclature?.unit?.name || 'шт'}
                         </span>
                     </span>
@@ -480,8 +480,8 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                     { pct: requested > 0 ? (issued / requested) * 100 : 0, tone: 'ok' },
                     { pct: requested > 0 ? (Math.min(can, outstanding) / requested) * 100 : 0, tone: 'info' },
                 ]} />
-                <div className="flex items-center justify-between mt-1 text-[10.5px] text-slate-400">
-                    <span>{nom?.sku || ''}{it.note ? ` · ${it.note}` : ''}</span>
+                <div className="flex items-center justify-between mt-1 gap-3 text-[11.5px] text-slate-500">
+                    <span className="min-w-0"><Dots items={[nom?.sku, it.note]} /></span>
                     {available != null && (
                         <span className="tabular-nums">на складі вільно {num(available)}</span>
                     )}
@@ -537,7 +537,7 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
         <div className="flex flex-col h-full w-full gap-2.5">
 
             <Card pad="p-2.5" className="flex-none">
-                <div className="flex items-center gap-1.5 overflow-x-auto">
+                <div className="flex flex-wrap items-center gap-1.5">
                     {[
                         ['open', `Відкриті${counts.open ? ` · ${counts.open}` : ''}`],
                         ['ready', 'До видачі'],
@@ -549,17 +549,12 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                             key={k} onClick={() => setStatusFilter(k)}
                             className={`px-2.5 h-8 rounded-lg text-[11.5px] font-bold whitespace-nowrap border transition-colors flex-shrink-0
                                 ${statusFilter === k
-                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                                     : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}`}
                         >
                             {label}
                         </button>
                     ))}
-                    <Btn variant="accent" icon={FaPlus} className="ml-auto flex-shrink-0"
-                        onClick={() => openEditor(null)}>
-                        <span className="hidden sm:inline">Новий документ</span>
-                        <span className="sm:hidden">Новий</span>
-                    </Btn>
                 </div>
             </Card>
 
@@ -573,7 +568,7 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                         <Btn variant="accent" icon={FaPlus} onClick={() => openEditor(null)}>Новий документ</Btn>
                     </EmptyState>
                 ) : (
-                    <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70">
                         {filteredOrders.map(order => {
                             const rd = docReadiness(order);
                             const open = expandedId === order.id;
@@ -598,16 +593,8 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                                                             </Chip>
                                                         )}
                                                     </div>
-                                                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                                        {order.installation
-                                                            ? <FaHardHat className="text-slate-400" size={9} />
-                                                            : <FaUserTie className="text-slate-400" size={9} />}
-                                                        {recipientOf(order)}
-                                                        <span className="text-slate-300">·</span>
-                                                        <FaWarehouse className="text-slate-400" size={9} />
-                                                        {order.warehouse?.name}
-                                                        <span className="text-slate-300">·</span>
-                                                        {new Date(order.created_at).toLocaleDateString('uk-UA')}
+                                                    <div className="text-[12px] text-slate-500 mt-0.5 break-words">
+                                                        <Dots items={[recipientOf(order), order.warehouse?.name && `склад «${order.warehouse.name}»`, new Date(order.created_at).toLocaleDateString('uk-UA')]} />
                                                     </div>
                                                 </div>
                                             </button>
@@ -618,10 +605,10 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                                                         Позицій {(order.items || []).length}
                                                     </div>
                                                     {isOpen ? (
-                                                        <div className="text-[11px] font-bold flex items-center gap-1.5 justify-end">
-                                                            {rd.ready > 0 && <span className="text-emerald-600">{rd.ready} ✓</span>}
-                                                            {rd.partial > 0 && <span className="text-amber-600">{rd.partial} ~</span>}
-                                                            {rd.missing > 0 && <span className="text-rose-600">{rd.missing} ✕</span>}
+                                                        <div className="mt-0.5 text-[12px] font-semibold leading-snug">
+                                                            {rd.ready > 0 && <div className="text-emerald-700">готово {rd.ready}</div>}
+                                                            {rd.partial > 0 && <div className="text-amber-700">частково {rd.partial}</div>}
+                                                            {rd.missing > 0 && <div className="text-rose-700">немає {rd.missing}</div>}
                                                         </div>
                                                     ) : (
                                                         <div className="text-[11px] font-bold text-slate-400">
@@ -639,10 +626,10 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                                     {open && (
                                         <div className="px-3 pb-3 space-y-2">
                                             {isOpen && rd.missing > 0 && (
-                                                <div className={`${T.inset} border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-800`}>
-                                                    <FaExclamationTriangle className="inline mr-1.5" size={11} />
-                                                    {rd.missing} позицій немає на складі «{order.warehouse?.name}» —
-                                                    видати можна лише частину.
+                                                <div className={`${T.inset} border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-800 flex items-start gap-1.5`}>
+                                                    <FaExclamationTriangle className="mt-[3px] flex-shrink-0" size={12} />
+                                                    <span className="min-w-0">{rd.missing} позицій немає на складі «{order.warehouse?.name}» —
+                                                    видати можна лише частину.</span>
                                                 </div>
                                             )}
                                             <div className="space-y-1.5">
@@ -653,9 +640,8 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                                             {order.notes && (
                                                 <div className={`${T.inset} px-3 py-2 text-[12px] text-slate-600 italic`}>{order.notes}</div>
                                             )}
-                                            <div className="text-[10.5px] text-slate-400">
-                                                Склав: {order.requester?.name || '—'}
-                                                {order.issuer && ` · Видав: ${order.issuer.name}`}
+                                            <div className="text-[11.5px] text-slate-500">
+                                                <Dots items={[`Склав: ${order.requester?.name || '—'}`, order.issuer && `Видав: ${order.issuer.name}`]} />
                                             </div>
                                             {isMobile && <OrderActions order={order} full />}
                                         </div>
@@ -851,12 +837,11 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                                             ${qty > 0 ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-white'}`}>
                                         <div className="text-[12.5px] font-semibold text-slate-900 leading-snug mb-1.5">
                                             {nom?.fullName || it.nomenclature?.name}
-                                            {it.note && <span className="font-normal text-slate-500 italic"> · {it.note}</span>}
+                                            {it.note && <span className="block font-normal text-slate-500">{it.note}</span>}
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <span className="text-[11px] text-slate-500 tabular-nums">
-                                                треба <b className="text-slate-800">{num(outstanding)}</b>
-                                                {' · '}можна видати <b className={can >= outstanding ? 'text-emerald-700' : 'text-amber-700'}>{num(can)}</b>
+                                                <Dots items={[<>треба <b className="text-slate-800">{num(outstanding)}</b></>, <>можна видати <b className={can >= outstanding ? 'text-emerald-700' : 'text-amber-700'}>{num(can)}</b></>]} />
                                             </span>
                                             <input
                                                 type="number" min="0" max={can} step="any" inputMode="decimal"
@@ -867,7 +852,7 @@ export default function IssueOrdersPage({ externalSearch = '', externalActionTri
                                                     ...p, lines: { ...p.lines, [it.id]: e.target.value },
                                                 }))}
                                             />
-                                            <span className="text-[10px] text-slate-400 w-8">
+                                            <span className="text-[12px] text-slate-400 w-8">
                                                 {nom?.unit?.name || it.nomenclature?.unit?.name || 'шт'}
                                             </span>
                                         </div>

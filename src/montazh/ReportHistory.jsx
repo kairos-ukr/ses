@@ -10,10 +10,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronDown, FaChevronUp, FaArrowRight, FaCamera } from 'react-icons/fa';
+import { FaCheck, FaChevronDown, FaChevronUp, FaArrowRight, FaCamera } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { Linkify } from '../ui';
+import { Dots, Linkify } from '../ui';
 import { useMontazh, relDay, fmtDay, loadObjects, objectTitle } from './data';
 import { DAY_STATUS_LABEL, CURRENCY_SIGN, fmtAmount, fmtQty, moneyLinesOf, serialsOf } from './report';
 import { getTask } from '../domain/stages';
@@ -72,13 +72,13 @@ export default function ReportHistory({ objId, mine, limit = 40 }) {
                         <div className="text-[15px] font-bold text-slate-900 first-letter:uppercase">
                             {relDay(r.work_date)}{mine ? <span className="font-semibold text-slate-600"> · {objectTitle(objects.get(r.installation_custom_id))}</span> : null}
                         </div>
-                        <div className="text-[13px] text-slate-500">{[author?.name, `о ${timeOf(r.submitted_at)}`].filter(Boolean).join(' · ')}</div>
+                        <div className="text-[13px] text-slate-500"><Dots items={[author?.name, `о ${timeOf(r.submitted_at)}`]} /></div>
                         <div className="flex flex-wrap gap-1.5 mt-1.5">
                             {marked.map(([k, s]) => (
-                                <Pill key={k} tone={s === 'completed' ? 'ok' : 'warn'}>{getTask(k)?.short || k}{s === 'completed' ? ' ✓' : ' · в роботі'}{qtyText(r, k)}</Pill>
+                                <Pill key={k} tone={s === 'completed' ? 'ok' : 'warn'} icon={s === 'completed' ? FaCheck : undefined}>{getTask(k)?.short || k}{s === 'completed' ? '' : ', в роботі'}{qtyText(r, k)}</Pill>
                             ))}
                             {r.day_status && r.day_status !== 'ok' && <Pill tone="bad">{DAY_STATUS_LABEL[r.day_status]}</Pill>}
-                            {photoN > 0 && <Pill><FaCamera size={10} /> {photoN}</Pill>}
+                            {photoN > 0 && <Pill icon={FaCamera}>{photoN}</Pill>}
                         </div>
                     </div>
                     {isOpen ? <FaChevronUp size={13} className="text-slate-400 mt-1.5" /> : <FaChevronDown size={13} className="text-slate-400 mt-1.5" />}
@@ -95,7 +95,7 @@ const Thumbs = ({ photos, fileIds }) => <PhotoThumbs photos={photos} fileIds={fi
 function Details({ r, showMoney, byId, mine }) {
     const navigate = useNavigate();
     return (
-        <div className="px-3.5 pb-3.5 pt-1 border-t border-slate-100 flex flex-col gap-3">
+        <div className="px-3.5 pb-3.5 pt-1 border-t border-slate-200/80 flex flex-col gap-3">
             {r.comment && <p className="text-[15px] text-slate-800 whitespace-pre-line break-words pt-2"><Linkify>{r.comment}</Linkify></p>}
             {r.photos?.length > 0 && <Thumbs photos={r.photos} fileIds={r.photo_file_ids} />}
             {r.client_notes && (
@@ -159,7 +159,7 @@ function Details({ r, showMoney, byId, mine }) {
                     <div className="flex flex-col gap-2">
                         {r.addons.map(a => (
                             <div key={a.id} className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
-                                <div className="text-[12.5px] font-bold text-slate-600">{byId(a.author_id)?.name || 'Бригада'} · {fmtDay(a.created_at.slice(0, 10), { day: 'numeric', month: 'short' })}</div>
+                                <div className="text-[12.5px] font-bold text-slate-600"><Dots items={[byId(a.author_id)?.name || 'Бригада', fmtDay(a.created_at.slice(0, 10), { day: 'numeric', month: 'short' })]} /></div>
                                 {a.text && <p className="text-[14.5px] whitespace-pre-line break-words">{a.text}</p>}
                                 {a.photos?.length > 0 && <div className="mt-1.5"><Thumbs photos={a.photos} fileIds={a.photo_file_ids} /></div>}
                             </div>

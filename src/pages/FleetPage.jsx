@@ -13,11 +13,11 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { FaCar, FaCheck, FaEdit, FaPlus, FaShuttleVan, FaUserTie } from 'react-icons/fa';
+import { FaCar, FaCheck, FaEdit, FaPlus, FaShuttleVan, FaUserTie } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Btn, IconBtn, Chip, Picker, Skeleton, Tip, useToast, humanError } from '../ui';
+import { Dots, T, Btn, IconBtn, Chip, Picker, Skeleton, Tip, useToast, humanError } from '../ui';
 import MileagePanel from './MileagePanel';
 import VehicleCosts from './fleet/VehicleCosts';
 
@@ -43,7 +43,7 @@ const fmtShort = (s) => (s ? new Date(`${String(s).slice(0, 10)}T12:00:00`).toLo
 const ChipBtn = ({ on, children, onClick }) => (
     <button type="button" onClick={onClick}
         className={`h-8 px-2.5 rounded-lg border text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors
-            ${on ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+            ${on ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
         {children}
     </button>
 );
@@ -129,7 +129,7 @@ export default function FleetPage() {
         return () => { clearTimeout(t); supabase.removeChannel(ch); };
     }, [load]);
 
-    if (!data) return <div className="p-3 sm:p-5"><div className={T.card}><Skeleton rows={5} /></div></div>;
+    if (!data) return <div className="p-3 sm:px-7 sm:pt-1"><div className={T.card}><Skeleton rows={5} /></div></div>;
 
     const people = data.employees.filter(e => !e.access_blocked_at && !e.hidden_from_list);
     const peopleOptions = people.map(e => ({ id: Number(e.custom_id), label: e.name }));
@@ -166,7 +166,7 @@ export default function FleetPage() {
                 <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-semibold text-slate-800 break-words">{p.name}</div>
                     {c?.status === 'repair' && (c.until || c.note) && (
-                        <div className="text-[11.5px] text-amber-700">{[c.until ? `до ${fmtShort(c.until)}` : null, c.note].filter(Boolean).join(' · ')}</div>
+                        <div className="text-[11.5px] text-amber-700"><Dots items={[c.until ? `до ${fmtShort(c.until)}` : null, c.note]} /></div>
                     )}
                 </div>
                 {canManage ? (
@@ -184,26 +184,26 @@ export default function FleetPage() {
     };
 
     return (
-        <div className="p-3 sm:p-5 max-w-[1200px] mx-auto pb-24 lg:pb-8 grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+        <div className="p-3 sm:px-7 sm:pt-1 max-w-[1300px] pb-24 lg:pb-8 grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
             {/* Авто компанії */}
             <div className={`${T.card} overflow-hidden`}>
-                <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                    <h3 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2"><FaShuttleVan size={13} className="text-indigo-500" /> Авто компанії</h3>
+                <div className="px-3.5 py-2.5 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                    <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2"><FaShuttleVan size={13} className="text-indigo-500" /> Авто компанії</h3>
                     {canManage && editing !== 'new' && <Btn size="sm" variant="soft" icon={FaPlus} onClick={() => setEditing('new')}>Авто</Btn>}
                 </div>
                 {editing === 'new' && <VehicleForm peopleOptions={peopleOptions} onCancel={() => setEditing(null)} onSave={addVehicle} />}
                 {data.vehicles.length === 0 && editing !== 'new' ? (
                     <div className="px-3.5 py-5 text-[13px] text-slate-400">Авто компанії ще не додані</div>
                 ) : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {data.vehicles.map(v => (editing === v.id ? (
                             <li key={v.id}><VehicleForm vehicle={v} peopleOptions={peopleOptions} onCancel={() => setEditing(null)} onSave={(p) => updateVehicle(v, p)} /></li>
                         ) : (
                             <li key={v.id} className={`px-3.5 py-2.5 flex items-start gap-2 transition-colors duration-700 ${flash[`v${v.id}`] ? 'bg-amber-50' : ''} ${v.status === 'inactive' ? 'opacity-60' : ''}`}>
                                 <div className="min-w-0 flex-1">
-                                    <div className="text-[13.5px] font-semibold text-slate-900 break-words">{v.name}{v.plate && <span className="font-mono text-[12px] text-slate-500 ml-1.5">{v.plate}</span>}</div>
+                                    <div className="text-[13.5px] font-semibold text-slate-900 break-words">{v.name}{v.plate && <span className="tabular-nums text-[12px] text-slate-500 ml-1.5">{v.plate}</span>}</div>
                                     <div className="text-[12px] text-slate-500 break-words">
-                                        {[kindLabel(v.kind), v.default_driver_custom_id ? `водій ${nameOf(v.default_driver_custom_id)}` : null, v.notes].filter(Boolean).join(' · ')}
+                                        <Dots items={[kindLabel(v.kind), v.default_driver_custom_id ? `водій ${nameOf(v.default_driver_custom_id)}` : null, v.notes]} />
                                     </div>
                                 </div>
                                 <Chip tone={VEHICLE_STATUS[v.status]?.tone || 'neutral'}>
@@ -218,17 +218,17 @@ export default function FleetPage() {
 
             {/* Власні авто людей */}
             <div className={`${T.card} overflow-hidden`}>
-                <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                    <h3 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2"><FaCar size={13} className="text-indigo-500" /> Власні авто людей</h3>
+                <div className="px-3.5 py-2.5 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                    <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2"><FaCar size={13} className="text-indigo-500" /> Власні авто людей</h3>
                     <Tip text="Монтажники самі відмічають своє авто в «Монтажі» (Я → Моє авто). У «Календарі» людей зі своїм авто видно одразу." />
                 </div>
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-slate-200/70">
                     {known.map(carRow)}
                     {known.length === 0 && <li className="px-3.5 py-3 text-[13px] text-slate-400">Ще ніхто не відмітив своє авто</li>}
                     {showAll && rest.map(carRow)}
                 </ul>
                 {rest.length > 0 && (
-                    <button type="button" onClick={() => setShowAll(v => !v)} className="w-full py-2 border-t border-slate-100 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
+                    <button type="button" onClick={() => setShowAll(v => !v)} className="w-full py-2 border-t border-slate-200/80 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
                         {showAll ? 'Згорнути' : `Решта людей · ${rest.length}`}
                     </button>
                 )}

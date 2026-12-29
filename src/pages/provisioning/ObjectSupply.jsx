@@ -1,47 +1,43 @@
 // =====================================================================
-//  K-CORE · Забезпечення одного об'єкта
+//  K-CORE · Матеріали одного об'єкта
 //
-//  Відповідає на питання «що ще треба цьому об'єкту і що з цим зробити».
-//   • Зверху — скільки позицій готово, що можна брати зі складу, що
-//     в дорозі, чого бракує. І дві дії одразу на всі позиції:
-//     «Зарезервувати вільне» і «Видати зарезервоване» — спершу видно
-//     план (що, скільки, з якого складу), потім «Провести».
-//   • Позиції — компактним списком; натиснули — під рядком цифри по
-//     складах і дії: резерв, видача, зняти резерв, повернути, замовити.
-//     Форма дії — тут же, без вікон поверх сторінки.
-//   • Нижче — заявки на закупівлю, видане поза специфікацією (можна
-//     повернути) і обладнання з КП для звірки.
-//   • Змінили специфікацію (була дахова конструкція — стала наземна):
-//     «Після зміни специфікації» — що зі старої версії вже видано чи
-//     зарезервовано, а тепер не потрібно: повернути на склад, зняти
-//     резерв або лишити на об'єкті (v_object_spec_leftovers). «Версії
-//     специфікацій» — що саме змінилось між чинною і попередньою.
+//  Один вигляд у двох місцях: «Склад → Об'єкти» і вкладка «Матеріали» в
+//  картці об'єкта (embedded). Зверху — маршрут: Специфікація → Докупити →
+//  Взяти зі складу → Видано; крок маршруту — це й фільтр позицій. Під ним
+//  одна головна дія: внести комплектацію / видати / відкласти / докупити.
+//   • Позиції — таблицею, групами за станом (domain/supply); видане
+//     згорнуте. Натиснули на рядок — цифри по складах і дії на місці.
+//   • «Після зміни специфікації» — що зі старої версії вже видано чи
+//     зарезервовано, а тепер не потрібно (v_object_spec_leftovers).
+//   • Нижче, згорнуто: видано поза специфікацією (можна повернути), що
+//     змінилось у версіях, заявки, обладнання з КП для звірки.
 //  Працює і для завершених об'єктів: довидача, повернення залишків.
-//  Цифри рахує база: v_object_material_needs (лишилось = потрібно −
-//  резерв − видано), v_warehouse_stock_available, v_object_incoming.
+//  Стан і кількості рахує domain/supply — тут лише дії над ними.
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     FaChevronLeft, FaChevronDown, FaLock, FaUnlock, FaArrowUp, FaUndo, FaShoppingCart, FaClipboardList,
-    FaLayerGroup, FaFileInvoiceDollar, FaExclamationTriangle, FaTrash, FaExternalLinkAlt, FaCheck, FaTimes,
-    FaBoxOpen, FaSearch, FaHardHat, FaHistory, FaExchangeAlt, FaMapPin,
-} from 'react-icons/fa';
+    FaLayerGroup, FaFileInvoiceDollar, FaExclamationTriangle, FaTrash, FaCheck, FaTimes,
+    FaBoxOpen, FaSearch, FaHistory, FaExchangeAlt, FaMapPin, FaChevronRight,
+} from '../../ui/icons';
 
 import { supabase } from '../../supabaseClient';
 import { useAuth } from '../../AuthProvider';
-import { T, Btn, IconBtn, Chip, Card, Bar, EmptyState, Skeleton, Tip, useToast, useConfirm, humanError, num, useAutoFocus } from '../../ui';
+import { Dots, T, Btn, IconBtn, Chip, Card, EmptyState, Tip, useToast, useConfirm, humanError, num, useAutoFocus } from '../../ui';
 import { getStageGroupLabel } from '../../domain/stages';
-import { getObjectStatus } from '../../domain/objects';
-import { nomFullName } from '../../domain/nomenclature';
+import { LINE_STATES } from '../../domain/supply';
+import { nomFullName, unitShort } from '../../domain/nomenclature';
+import ManualSpecBuilder from '../ManualSpecBuilder';
+import { KitPanel, PhaseChip, SimilarNote, StateChip, SupplyRoute, posWord } from '../supply/parts';
 
 const OPS = {
-    reserve: { label: 'Зарезервувати', short: 'Резерв', icon: FaLock, variant: 'accent' },
+    reserve: { label: 'Відкласти під об’єкт', short: 'Відкласти', icon: FaLock, variant: 'accent' },
     issue: { label: 'Видати на об’єкт', short: 'Видати', icon: FaArrowUp, variant: 'ok' },
     unreserve: { label: 'Зняти резерв', short: 'Зняти резерв', icon: FaUnlock, variant: 'soft' },
     return: { label: 'Повернути на склад', short: 'Повернути', icon: FaUndo, variant: 'softWarn' },
-    order: { label: 'Заявка на закупівлю', short: 'Замовити', icon: FaShoppingCart, variant: 'softWarn' },
+    order: { label: 'Попросити закупити', short: 'Попросити закупити', icon: FaShoppingCart, variant: 'softWarn' },
     keep: { label: 'Лишити на об’єкті', short: 'Лишити', icon: FaMapPin, variant: 'soft' },
 };
 
@@ -54,62 +50,51 @@ const SPEC_KINDS = [
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
 
 const REQ_STATUS = {
-    requested: { label: 'Потрібно замовити', tone: 'warn' },
+    requested: { label: 'Просять закупити', tone: 'warn' },
     ordered: { label: 'Замовлено', tone: 'info' },
     stock_confirmed: { label: 'Є на складі', tone: 'ok' },
     done: { label: 'Закрито', tone: 'neutral' },
     rejected: { label: 'Відхилено', tone: 'danger' },
 };
 
-const STATE_ORDER = { action: 0, missing: 1, waiting: 2, ready: 3 };
-const POS_FILTERS = [
-    { key: 'all', label: 'Усі' },
-    { key: 'action', label: 'Можна брати' },
-    { key: 'missing', label: 'Бракує' },
-    { key: 'waiting', label: 'В дорозі' },
-    { key: 'ready', label: 'Готово' },
-];
+/* Ручне внесення: звичайна комплектація чи специфікація захисту (з нагадування) */
+const MANUAL_TASK = {
+    spec: { taskId: 'complectation', title: 'Комплектація матеріалів' },
+    protection: { taskId: 'comp_protection', title: 'Специфікація електрозахисту' },
+};
 const EMPTY = Object.freeze({ onHand: 0, reserved: 0, available: 0 });
 
-const LEGEND = [
-    { key: 'issued', label: 'видано', dot: 'bg-emerald-500', text: 'text-emerald-700' },
-    { key: 'reserved', label: 'резерв', dot: 'bg-indigo-500', text: 'text-indigo-700' },
-    { key: 'stock', label: 'є на складі', dot: 'bg-amber-500', text: 'text-amber-700' },
-    { key: 'inc', label: 'в дорозі', dot: 'bg-sky-500', text: 'text-sky-700' },
-    { key: 'missing', label: 'бракує', dot: 'bg-rose-500', text: 'text-rose-700' },
-];
-
-/** Непокрите (лишилось) ділимо: спершу що вже є на складі, потім що в дорозі, решта — бракує */
-const splitLeft = (s) => {
-    const stock = Math.min(s.left, s.free);
-    const inc = Math.min(s.inc, s.left - stock);
-    return { issued: s.issued, reserved: s.reserved, stock, inc, missing: Math.max(0, s.left - stock - inc) };
-};
-
-const chipBtn = (on) => `h-8 px-2.5 rounded-lg border text-[12px] font-semibold whitespace-nowrap transition-colors flex-shrink-0
-    ${on ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`;
+/** Позиція маршруту у вигляді, з яким працюють дії нижче */
+const lineItem = (l) => ({ nomenclature_id: l.nomId, specification_item_id: l.specItemId, issued_quantity: l.issued, nomenclature_name: l.name, __line: l });
 
 /**
- * inst — об'єкт зі списку (зведення); alertsNode — нагадування цього об'єкта;
- * onManual(task) — відкрити ручну комплектацію (її вікно тримає сторінка);
- * reloadKey — сторінка збільшує, коли дані об'єкта змінились ззовні.
+ * o, supply — об'єкт і весь розрахунок (domain/supply); onChanged — оновити розрахунок;
+ * startWith — 'spec' | 'protection': одразу відкрити внесення комплектації;
+ * embedded — у картці об'єкта: без назви й кнопки «Усі об'єкти».
  */
-export default function ObjectSupply({ inst, warehouses, onBack, onChanged, alertsNode, canProv, onManual, reloadKey = 0 }) {
+export default function ObjectSupply({ o, supply, onBack, backLabel, onChanged, alertsNode, startWith = null, onStarted, embedded = false }) {
     const { employee, can } = useAuth();
+    // Доступи → «Матеріали об'єктів»: резерв, видача, повернення, заявки, специфікації
+    const canProv = can('provisioning', 'edit');
+    const canIssue = canProv || can('stock', 'add');
+    const { warehouses } = supply;
     const navigate = useNavigate();
     const toast = useToast();
     const confirm = useConfirm();
     const autoFocus = useAutoFocus();
 
     const [loading, setLoading] = useState(true);
-    const [needs, setNeeds] = useState([]);
-    const [stockRows, setStockRows] = useState([]);
     const [reservations, setReservations] = useState([]);
-    const [incoming, setIncoming] = useState({});
-    const [offSpec, setOffSpec] = useState([]);
+    const [offSpec, setOffSpec] = useState([]);       // видане на об'єкт складом — це можна повернути
+    const [leftIds, setLeftIds] = useState(() => new Set());
     const [requests, setRequests] = useState([]);
     const [offerEquip, setOfferEquip] = useState([]);
     const [offerNeed, setOfferNeed] = useState(null);
+    const [requestsOpen, setRequestsOpen] = useState(false);
+    const [extraOpen, setExtraOpen] = useState(false);
+    const [closed, setClosed] = useState({});     // згорнуті групи позицій
+    const [kit, setKit] = useState(null);         // комплект: 'reserve' | 'issue'
+    const [manual, setManual] = useState(null);   // ручне внесення комплектації
     const [nomIndex, setNomIndex] = useState(new Map());
     const [leftovers, setLeftovers] = useState([]);   // зайве після зміни специфікації
     const [versions, setVersions] = useState([]);     // [{ kind, cur, prev, diff }]
@@ -118,9 +103,8 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
     const [open, setOpen] = useState(null);       // розгорнута позиція (nomenclature_id)
     const [form, setForm] = useState(null);       // { mode, item, warehouse_id, quantity, reason, note }
     const [busy, setBusy] = useState(false);
-    const [posFilter, setPosFilter] = useState('all');
+    const [posFilter, setPosFilter] = useState('all');   // крок маршруту: all | buy | give | done
     const [q, setQ] = useState('');
-    const [bulk, setBulk] = useState(null);       // { mode, steps: [...] , done }
     const [backBulk, setBackBulk] = useState(null); // повернути все зайве: { whId, steps, done }
     const [offerOpen, setOfferOpen] = useState(false);
 
@@ -128,35 +112,25 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
 
     const load = useCallback(async () => {
         try {
-            const { data: needsData, error: needsErr } = await supabase
-                .from('v_object_material_needs').select('*')
-                .eq('installation_custom_id', inst.custom_id);
-            if (needsErr) throw needsErr;
-            const specIds = (needsData || []).map(n => n.nomenclature_id);
-
-            const [stockRes, resRes, movRes, reqRes, incRes, offEqRes, offNeedRes, leftRes, specRes] = await Promise.all([
-                specIds.length
-                    ? supabase.from('v_warehouse_stock_available').select('*').in('nomenclature_id', specIds)
-                    : Promise.resolve({ data: [] }),
+            const [resRes, movRes, reqRes, offEqRes, offNeedRes, leftRes, specRes] = await Promise.all([
                 supabase.from('reservations')
                     .select('id, warehouse_id, nomenclature_id, reserved_quantity, released_quantity')
-                    .eq('installation_custom_id', inst.custom_id).eq('status', 'active'),
+                    .eq('installation_custom_id', o.id).eq('status', 'active'),
                 supabase.from('stock_movements')
                     .select('nomenclature_id, quantity, operation_type')
-                    .eq('installation_custom_id', inst.custom_id)
+                    .eq('installation_custom_id', o.id)
                     .in('operation_type', ['issue', 'return']),
                 supabase.from('procurement_requests').select('*')
-                    .eq('installation_custom_id', inst.custom_id)
+                    .eq('installation_custom_id', o.id)
                     .order('created_at', { ascending: false }),
-                supabase.from('v_object_incoming').select('*').eq('installation_custom_id', inst.custom_id),
                 // До міграції db/2026-09_offer_to_need.sql цих переглядів немає — це не привід ламати екран
-                supabase.from('v_object_offer_equipment').select('*').eq('installation_custom_id', inst.custom_id).order('sort_order'),
-                supabase.from('v_object_offer_need').select('*').eq('installation_custom_id', inst.custom_id).maybeSingle(),
+                supabase.from('v_object_offer_equipment').select('*').eq('installation_custom_id', o.id).order('sort_order'),
+                supabase.from('v_object_offer_need').select('*').eq('installation_custom_id', o.id).maybeSingle(),
                 // До міграції 2026-11_spec_versions.sql цього представлення немає — тоді без блоку
-                supabase.from('v_object_spec_leftovers').select('*').eq('installation_custom_id', inst.custom_id),
+                supabase.from('v_object_spec_leftovers').select('*').eq('installation_custom_id', o.id),
                 supabase.from('specifications')
                     .select('id, version, status, notes, name, created_at, confirmed_at, created_by, items:specification_items(nomenclature_id, quantity, original_name)')
-                    .eq('installation_custom_id', inst.custom_id).in('status', ['confirmed', 'archived'])
+                    .eq('installation_custom_id', o.id).in('status', ['confirmed', 'archived'])
                     .order('version', { ascending: false }),
             ]);
 
@@ -190,18 +164,14 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                 };
             }).filter(Boolean);
 
-            const inc = {};
-            (incRes.data || []).forEach(r => { inc[r.nomenclature_id] = parseFloat(r.incoming_quantity); });
-
             // Видане поза специфікацією видно лише з рухів об'єкта
             const net = {};
             (movRes.data || []).forEach(m => {
                 const sign = m.operation_type === 'issue' ? 1 : -1;
                 net[m.nomenclature_id] = (net[m.nomenclature_id] || 0) + sign * parseFloat(m.quantity || 0);
             });
-            const specSet = new Set(specIds);
             const extra = Object.entries(net)
-                .filter(([id, qty]) => qty > 0.0001 && !specSet.has(parseInt(id, 10)))
+                .filter(([id, qty]) => qty > 0.0001 && Number(id))
                 .map(([id, qty]) => ({ nomenclature_id: parseInt(id, 10), quantity: qty }));
 
             // Зайве після зміни специфікації — окремим блоком, тож з «поза специфікацією» його прибираємо
@@ -209,7 +179,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
             const leftSet = new Set(left.map(l => l.nomenclature_id));
 
             // Повні назви з категоріями — лише для позицій цього екрана
-            const allIds = [...new Set([...specIds, ...extra.map(e => e.nomenclature_id), ...(reqRes.data || []).map(r => r.nomenclature_id),
+            const allIds = [...new Set([...extra.map(e => e.nomenclature_id), ...(reqRes.data || []).map(r => r.nomenclature_id),
                 ...left.map(l => l.nomenclature_id), ...vers.flatMap(v => v.diff.map(d => d.id))])];
             let map = new Map();
             if (allIds.length) {
@@ -231,12 +201,10 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                 }));
             }
 
-            setNeeds(needsData || []);
-            setStockRows(stockRes.data || []);
             setReservations(resRes.data || []);
             setRequests(reqRes.data || []);
-            setIncoming(inc);
-            setOffSpec(extra.filter(e => !leftSet.has(e.nomenclature_id)));
+            setOffSpec(extra);
+            setLeftIds(leftSet);
             setOfferEquip(offEqRes.data || []);
             setOfferNeed(offNeedRes.data || null);
             setNomIndex(map);
@@ -247,31 +215,26 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
         } finally {
             setLoading(false);
         }
-    }, [inst.custom_id, toast]);
+    }, [o.id, toast]);
 
-    useEffect(() => { load(); }, [load, reloadKey]);
-    useEffect(() => { setLoading(true); }, [inst.custom_id]);
+    useEffect(() => { load(); }, [load]);
+    useEffect(() => {
+        if (!startWith || !MANUAL_TASK[startWith] || !canProv) return;
+        setManual(MANUAL_TASK[startWith]);
+        onStarted?.();
+    }, [startWith, canProv, onStarted]);
 
     const refresh = useCallback(async () => { await load(); onChanged?.(); }, [load, onChanged]);
 
     /* ---------------- ЗАЛИШКИ ---------------- */
 
-    const activeWarehouses = useMemo(() => {
-        const act = warehouses.filter(w => w.is_active);
-        return act.length ? act : warehouses;
-    }, [warehouses]);
+    const activeWarehouses = warehouses;
     const whName = useCallback((id) => warehouses.find(w => String(w.id) === String(id))?.name || 'склад', [warehouses]);
 
-    const stockMap = useMemo(() => {
-        const m = new Map();
-        stockRows.forEach(s => m.set(`${s.nomenclature_id}:${s.warehouse_id}`, {
-            onHand: parseFloat(s.quantity_on_hand || 0),
-            reserved: parseFloat(s.quantity_reserved || 0),
-            available: parseFloat(s.quantity_available || 0),
-        }));
-        return m;
-    }, [stockRows]);
-    const stockAt = useCallback((nomId, whId) => stockMap.get(`${nomId}:${whId}`) || EMPTY, [stockMap]);
+    const stockAt = useCallback((nomId, whId) => {
+        const s = (supply.stock.get(nomId) || []).find(x => String(x.whId) === String(whId));
+        return s ? { onHand: s.onHand, available: s.free, reserved: Math.max(0, s.onHand - s.free) } : EMPTY;
+    }, [supply]);
 
     /** Зарезервовано під цей об'єкт — усього або на конкретному складі */
     const myReserved = useCallback((nomId, whId = null) => reservations
@@ -284,82 +247,44 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
         return Math.max(0, s.onHand - (s.reserved - myReserved(nomId, whId)));
     }, [stockAt, myReserved]);
 
-    const freeTotal = useCallback((nomId) => activeWarehouses.reduce((s, w) => s + Math.max(0, stockAt(nomId, w.id).available), 0), [activeWarehouses, stockAt]);
-    const nomOf = useCallback((id) => nomIndex.get(id) || null, [nomIndex]);
-    const unitOf = useCallback((id) => nomOf(id)?.unit?.name || 'шт', [nomOf]);
-    const nameOf = useCallback((n) => nomOf(n.nomenclature_id)?.fullName || n.nomenclature_name || `Позиція #${n.nomenclature_id}`, [nomOf]);
+    const nomOf = useCallback((id) => nomIndex.get(id) || (supply.nom.has(id) ? { id, sku: supply.nom.get(id).sku, fullName: supply.nom.get(id).name, unit: { name: supply.nom.get(id).unit } } : null), [nomIndex, supply]);
+    const unitOf = useCallback((id) => unitShort(nomOf(id)?.unit?.name), [nomOf]);
 
     /* ---------------- СТАН ПОЗИЦІЇ ---------------- */
 
-    const stateOf = useCallback((n) => {
-        const required = parseFloat(n.required_quantity) || 0;
-        const issued = parseFloat(n.issued_quantity) || 0;
-        const reserved = parseFloat(n.reserved_quantity) || 0;
-        const left = parseFloat(n.outstanding_need) || 0;
-        const inc = incoming[n.nomenclature_id] || 0;
-        const free = freeTotal(n.nomenclature_id);
-        const mine = myReserved(n.nomenclature_id);
-        let key, label, tone, hint;
-        if (left <= 0 && mine <= 0) {
-            key = 'ready'; label = 'Готово'; tone = 'ok'; hint = 'Видано все за планом';
-        } else if (mine > 0 || (left > 0 && free > 0)) {
-            key = 'action'; label = 'Можна брати'; tone = 'accent';
-            hint = mine > 0 ? `У резерві ${num(mine)} — можна видавати` : `На складах вільно ${num(free)} — можна зарезервувати або видати`;
-        } else if (inc >= left && inc > 0) {
-            key = 'waiting'; label = 'В дорозі'; tone = 'info'; hint = `Замовлено ${num(inc)} — чекаємо поставку`;
-        } else {
-            key = 'missing'; label = 'Бракує'; tone = 'danger';
-            hint = inc > 0 ? `У дорозі лише ${num(inc)} з ${num(left)}` : 'Немає ні на складах, ні в замовленнях';
-        }
-        return { key, label, tone, hint, required, issued, reserved, left, inc, free, mine };
-    }, [incoming, freeTotal, myReserved]);
-
-    const positions = useMemo(() => needs
-        .map(n => ({ n, s: stateOf(n) }))
-        .sort((a, b) => STATE_ORDER[a.s.key] - STATE_ORDER[b.s.key] || nameOf(a.n).localeCompare(nameOf(b.n), 'uk')), [needs, stateOf, nameOf]);
-
-    const counts = useMemo(() => {
-        const c = { all: positions.length, action: 0, missing: 0, waiting: 0, ready: 0 };
-        positions.forEach(p => { c[p.s.key] += 1; });
-        return c;
-    }, [positions]);
+    /** Цифри для дій. mine — резерв саме під цей об'єкт */
+    const stateOf = (item) => {
+        const l = item.__line;
+        return { left: l.left, issued: l.issued, mine: myReserved(l.nomId), inc: l.way, buy: l.buy, free: l.free };
+    };
+    const lines = useMemo(() => o.lines.map(l => ({ ...l, free: (supply.stock.get(l.nomId) || []).reduce((s, x) => s + x.free, 0) })), [o.lines, supply]);
 
     const shown = useMemo(() => {
         const term = q.trim().toLowerCase();
-        return positions.filter(p => (posFilter === 'all' || p.s.key === posFilter)
-            && (!term || nameOf(p.n).toLowerCase().includes(term) || (nomOf(p.n.nomenclature_id)?.sku || '').toLowerCase().includes(term)));
-    }, [positions, posFilter, q, nameOf, nomOf]);
-
-    const readiness = useMemo(() => {
-        if (!needs.length) return null;
-        let sum = 0;
-        needs.forEach(n => {
-            const req = parseFloat(n.required_quantity) || 1;
-            sum += Math.min(100, (((parseFloat(n.reserved_quantity) || 0) + (parseFloat(n.issued_quantity) || 0)) / req) * 100);
-        });
-        return Math.round(sum / needs.length);
-    }, [needs]);
+        const fits = { all: () => true, buy: l => l.buy > 0 || l.way > 0, give: l => l.give > 0, done: l => l.state === 'done' }[posFilter];
+        return lines.filter(l => fits(l) && (!term || l.name.toLowerCase().includes(term) || l.sku.toLowerCase().includes(term)));
+    }, [lines, posFilter, q]);
 
     /** Чому дію не можна виконати. Порожньо — можна */
-    const blockedReason = useCallback((mode, s) => {
+    const blockedReason = (mode, s) => {
         switch (mode) {
-            case 'reserve': return s.left <= 0 ? 'Потреба вже закрита' : s.free <= 0 ? 'На складах немає вільного залишку' : null;
-            case 'issue': return s.mine <= 0 && s.left <= 0 ? 'Потреба вже закрита' : s.mine <= 0 && s.free <= 0 ? 'Немає що видавати' : null;
-            case 'unreserve': return s.mine > 0 ? null : 'Під цей об’єкт нічого не зарезервовано';
-            case 'return': return s.issued > 0 ? null : 'На об’єкт ще нічого не видавали';
-            case 'order': return Math.max(0, s.left - s.inc) <= 0 ? 'Потреба закрита або товар у дорозі' : null;
+            case 'reserve': return s.left <= 0 ? 'Усе потрібне вже видано або відкладено' : s.free <= 0 ? 'На складах немає вільного' : null;
+            case 'issue': return s.mine <= 0 && s.left <= 0 ? 'Усе потрібне вже видано' : s.mine <= 0 && s.free <= 0 ? 'На складах немає вільного' : null;
+            case 'unreserve': return s.mine > 0 ? null : 'Нічого не відкладено';
+            case 'return': return s.issued > 0 ? null : 'Ще нічого не видавали';
+            case 'order': return s.buy <= 0 ? 'Докуповувати не треба' : null;
             default: return null;
         }
-    }, []);
+    };
 
     /* ---------------- ФОРМА ДІЇ (на місці) ---------------- */
 
     const startOp = (mode, item) => {
-        if (!canProv) return;
+        if (!canProv && !(mode === 'issue' && canIssue)) return;
         const nomId = item.nomenclature_id;
         const s = item.__offSpec || item.__left ? { left: 0, issued: item.issued_quantity, mine: 0, inc: 0 } : stateOf(item);
         if (mode === 'order') {
-            setForm({ mode, item, quantity: String(num(Math.max(0, s.left - s.inc))), note: '' });
+            setForm({ mode, item, quantity: String(num(s.buy)), note: '' });
             return;
         }
         if (mode === 'keep') {
@@ -404,7 +329,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
         try {
             if (f.mode === 'order') {
                 const { error } = await supabase.from('procurement_requests').insert([{
-                    installation_custom_id: inst.custom_id, nomenclature_id: nomId, quantity: qty,
+                    installation_custom_id: o.id, nomenclature_id: nomId, quantity: qty,
                     note: (f.note || '').trim() || null, requested_by: employee?.id ?? null, status: 'requested',
                 }]);
                 if (error) throw error;
@@ -412,7 +337,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
             } else if (f.mode === 'keep') {
                 if (qty > (parseFloat(f.item.issued_quantity) || 0) + 1e-9) throw new Error(`Лишити можна не більше ${num(f.item.issued_quantity)} ${unit}`);
                 const { error } = await supabase.from('spec_leftover_kept').insert([{
-                    installation_custom_id: inst.custom_id, nomenclature_id: nomId, quantity: qty,
+                    installation_custom_id: o.id, nomenclature_id: nomId, quantity: qty,
                     note: (f.reason || '').trim() || null, created_by: employee?.id ?? null,
                 }]);
                 if (error) throw error;
@@ -438,8 +363,8 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
             } else {
                 const rpc = f.mode === 'reserve' ? 'reserve_for_object' : f.mode === 'issue' ? 'issue_to_object' : 'return_from_object';
                 const args = f.mode === 'reserve'
-                    ? { p_installation: inst.custom_id, p_warehouse: parseInt(f.warehouse_id, 10), p_nomenclature: nomId, p_spec_item: f.item.specification_item_id ?? null, p_qty: qty, p_emp: employee?.id ?? null }
-                    : { p_installation: inst.custom_id, p_warehouse: parseInt(f.warehouse_id, 10), p_nomenclature: nomId, p_qty: qty, p_reason: (f.reason || '').trim() || null, p_emp: employee?.id ?? null };
+                    ? { p_installation: o.id, p_warehouse: parseInt(f.warehouse_id, 10), p_nomenclature: nomId, p_spec_item: f.item.specification_item_id ?? null, p_qty: qty, p_emp: employee?.id ?? null }
+                    : { p_installation: o.id, p_warehouse: parseInt(f.warehouse_id, 10), p_nomenclature: nomId, p_qty: qty, p_reason: (f.reason || '').trim() || null, p_emp: employee?.id ?? null };
                 const { data, error } = await supabase.rpc(rpc, args);
                 if (error) throw error;
                 if (data?.ok === false) throw new Error(data.message);
@@ -452,65 +377,6 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
         } finally {
             setBusy(false);
         }
-    };
-
-    /* ---------------- УСЕ ОДРАЗУ ---------------- */
-
-    /** План: що, скільки й з якого складу — показуємо перед проведенням */
-    const planFor = useCallback((mode) => {
-        const steps = [];
-        needs.forEach(n => {
-            const nomId = n.nomenclature_id;
-            const s = stateOf(n);
-            if (mode === 'reserve') {
-                let left = s.left;
-                activeWarehouses
-                    .map(w => ({ w, free: stockAt(nomId, w.id).available }))
-                    .filter(x => x.free > 0)
-                    .sort((a, b) => b.free - a.free)
-                    .forEach(({ w, free }) => {
-                        if (left <= 0) return;
-                        const qty = Math.min(left, free);
-                        left -= qty;
-                        steps.push({ key: `${nomId}:${w.id}`, item: n, whId: w.id, qty, on: true });
-                    });
-            } else {
-                activeWarehouses.forEach(w => {
-                    const mine = myReserved(nomId, w.id);
-                    const qty = Math.min(mine, issuableAt(nomId, w.id));
-                    if (qty > 0) steps.push({ key: `${nomId}:${w.id}`, item: n, whId: w.id, qty, on: true });
-                });
-            }
-        });
-        return steps;
-    }, [needs, stateOf, activeWarehouses, stockAt, myReserved, issuableAt]);
-
-    const reservePlan = useMemo(() => planFor('reserve'), [planFor]);
-    const issuePlan = useMemo(() => planFor('issue'), [planFor]);
-
-    const runBulk = async () => {
-        const steps = bulk.steps.filter(x => x.on && !x.result);
-        if (!steps.length) return;
-        setBusy(true);
-        const results = {};
-        for (const st of steps) {
-            const nomId = st.item.nomenclature_id;
-            const args = bulk.mode === 'reserve'
-                ? { p_installation: inst.custom_id, p_warehouse: st.whId, p_nomenclature: nomId, p_spec_item: st.item.specification_item_id ?? null, p_qty: st.qty, p_emp: employee?.id ?? null }
-                : { p_installation: inst.custom_id, p_warehouse: st.whId, p_nomenclature: nomId, p_qty: st.qty, p_reason: null, p_emp: employee?.id ?? null };
-            // По одній позиції: якщо одна не пройшла, решта лишається проведеною
-            // eslint-disable-next-line no-await-in-loop
-            const { data, error } = await supabase.rpc(bulk.mode === 'reserve' ? 'reserve_for_object' : 'issue_to_object', args);
-            results[st.key] = error ? { ok: false, msg: humanError(error) } : data?.ok === false ? { ok: false, msg: data.message } : { ok: true };
-        }
-        const okCount = Object.values(results).filter(r => r.ok).length;
-        const failCount = Object.values(results).length - okCount;
-        setBulk(b => ({ ...b, done: true, steps: b.steps.map(x => (results[x.key] ? { ...x, result: results[x.key] } : x)) }));
-        setBusy(false);
-        toast(failCount
-            ? `Проведено ${okCount}, не вдалося ${failCount} — причина біля позиції`
-            : `${bulk.mode === 'reserve' ? 'Зарезервовано' : 'Видано'}: ${okCount} ${okCount === 1 ? 'позиція' : 'позицій'}`, failCount ? 'warning' : 'success');
-        await refresh();
     };
 
     /* ---------------- ПІСЛЯ ЗМІНИ СПЕЦИФІКАЦІЇ ---------------- */
@@ -535,7 +401,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
         for (const st of steps) {
             // eslint-disable-next-line no-await-in-loop
             const { data, error } = await supabase.rpc('return_from_object', {
-                p_installation: inst.custom_id, p_warehouse: Number(backBulk.whId), p_nomenclature: st.item.nomenclature_id,
+                p_installation: o.id, p_warehouse: Number(backBulk.whId), p_nomenclature: st.item.nomenclature_id,
                 p_qty: st.qty, p_reason: 'Зміна специфікації', p_emp: employee?.id ?? null,
             });
             results[st.key] = error ? { ok: false, msg: humanError(error) } : data?.ok === false ? { ok: false, msg: data.message } : { ok: true };
@@ -574,19 +440,6 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
 
     /* ---------------- ЧАСТИНИ ---------------- */
 
-    const coverSegments = (s) => {
-        const base = s.required || 1;
-        const pct = (v) => Math.max(0, Math.min(100, (v / base) * 100));
-        const v = splitLeft(s);
-        return [
-            { pct: pct(v.issued), tone: 'ok' },
-            { pct: pct(v.reserved), tone: 'accent' },
-            { pct: pct(v.stock), tone: 'warn' },
-            { pct: pct(v.inc), tone: 'info' },
-            { pct: pct(v.missing), tone: 'danger' },
-        ];
-    };
-
     /** Форма дії під рядком: склад, кількість, причина / коментар */
     const renderForm = (item) => {
         if (!form || form.item.nomenclature_id !== item.nomenclature_id
@@ -598,8 +451,8 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
         const isKeep = form.mode === 'keep';
         const whHint = (w) => {
             if (form.mode === 'reserve') return `вільно ${num(stockAt(nomId, w.id).available)}`;
-            if (form.mode === 'issue') return `можна ${num(issuableAt(nomId, w.id))}${myReserved(nomId, w.id) > 0 ? `, резерв ${num(myReserved(nomId, w.id))}` : ''}`;
-            if (form.mode === 'unreserve') return `резерв ${num(myReserved(nomId, w.id))}`;
+            if (form.mode === 'issue') return `можна ${num(issuableAt(nomId, w.id))}${myReserved(nomId, w.id) > 0 ? `, відкладено ${num(myReserved(nomId, w.id))}` : ''}`;
+            if (form.mode === 'unreserve') return `відкладено ${num(myReserved(nomId, w.id))}`;
             return '';
         };
         return (
@@ -626,7 +479,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                 </div>
                 {over > 0 && !isKeep && (
                     <div className="text-[12px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-                        Понад план на {num(over)} {unit} — провести можна, але вкажіть причину.
+                        Більше, ніж за специфікацією, на {num(over)} {unit} — провести можна, але вкажіть причину.
                     </div>
                 )}
                 {isOrder ? (
@@ -649,131 +502,120 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
         );
     };
 
-    const renderPosition = ({ n, s }) => {
-        const nom = nomOf(n.nomenclature_id);
-        const unit = unitOf(n.nomenclature_id);
-        const isOpen = open === n.nomenclature_id;
-        const activeReq = requests.find(r => r.nomenclature_id === n.nomenclature_id && ['requested', 'ordered'].includes(r.status));
-        const values = splitLeft(s);
+    /* Рядок: на комп'ютері — колонки, на телефоні — те саме словами */
+    const COLS = 'lg:grid lg:grid-cols-[minmax(0,1fr)_76px_76px_76px_84px_84px_14px] lg:gap-3 lg:items-center';
+    const renderPosition = (l) => {
+        const item = lineItem(l);
+        const isOpen = open === l.nomId;
+        const s = stateOf(item);
+        const nom = nomOf(l.nomId);
+        const asked = l.requests.find(r => r.status === 'requested' && r.source !== 'auto_protection');
+        const cell = (v, tone) => <span className={`hidden lg:block text-right text-[13.5px] tabular-nums ${v > 0 ? `font-bold ${tone}` : 'text-slate-300'}`}>{v > 0 ? num(v) : '—'}</span>;
+        const short = l.buy > 0 ? { v: l.buy, t: 'text-rose-700' } : { v: l.way, t: 'text-sky-700' };
         return (
-            <li key={n.specification_item_id || n.nomenclature_id} className={isOpen ? 'bg-slate-50/80' : ''}>
-                <button type="button" onClick={() => { setOpen(o => (o === n.nomenclature_id ? null : n.nomenclature_id)); setForm(null); }}
-                    aria-expanded={isOpen}
-                    className="w-full text-left px-3 sm:px-4 py-2.5 hover:bg-slate-50">
-                    <div className="flex items-start gap-2">
-                        <div className="min-w-0 flex-1">
-                            <div className="text-[13.5px] font-semibold text-slate-900 leading-snug break-words">{nameOf(n)}</div>
-                            <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                {nom?.sku && <span className={T.mono}>{nom.sku}</span>}
-                                {nom?.tracking_mode === 'lot' && <Chip tone="info" icon={FaLayerGroup}>{nom.lot_unit_name || 'бухти'}</Chip>}
-                                {activeReq && <Chip tone={REQ_STATUS[activeReq.status]?.tone}>{REQ_STATUS[activeReq.status]?.label}</Chip>}
-                            </div>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                            <Chip tone={s.tone}>{s.label}</Chip>
-                            <div className="text-[13px] font-bold tabular-nums text-slate-900 mt-1">{num(s.required)} <span className="text-[11px] font-semibold text-slate-400">{unit}</span></div>
-                        </div>
-                        <FaChevronDown size={10} className={`mt-1.5 text-slate-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                    </div>
-                    <Bar className="mt-2" segments={coverSegments(s)} />
-                    <div className="flex items-center gap-x-3 gap-y-1 mt-1.5 flex-wrap">
-                        {LEGEND.filter(l => values[l.key] > 0).map(l => (
-                            <span key={l.key} className="inline-flex items-center gap-1 text-[11.5px]">
-                                <span className={`w-2 h-2 rounded-sm ${l.dot}`} />
-                                <b className={`tabular-nums ${l.text}`}>{num(values[l.key])}</b>
-                                <span className="text-slate-500">{l.label}</span>
+            <li key={l.nomId} className={isOpen ? 'bg-slate-50' : ''}>
+                <button type="button" onClick={() => { setOpen(isOpen ? null : l.nomId); setForm(null); }} aria-expanded={isOpen}
+                    className={`w-full text-left px-3.5 py-2.5 hover:bg-slate-50 ${COLS}`}>
+                    <span className="block min-w-0">
+                        <span className="flex items-start gap-2">
+                            <span className="min-w-0 flex-1 text-[13.5px] font-semibold text-slate-900 leading-snug break-words">{l.name}</span>
+                            <b className="lg:hidden text-[13.5px] tabular-nums text-slate-900 whitespace-nowrap">{num(l.need)} {l.unit}</b>
+                        </span>
+                        {l.state !== 'done' && (
+                            <span className="lg:hidden block text-[12.5px] mt-0.5 leading-snug">
+                                <Dots items={[[l.issued, 'видано', 'text-emerald-700'], [l.reserved, 'у резерві', 'text-indigo-700'], [l.stock, 'є на складі', 'text-amber-800'], [l.way, 'в дорозі', 'text-sky-700'], [l.buy, 'докупити', 'text-rose-700']]
+                                    .filter(x => x[0] > 0).map(([v, t, c]) => <span className={c}>{t} <b className="tabular-nums">{num(v)}</b></span>)} />
                             </span>
-                        ))}
-                    </div>
+                        )}
+                        {l.ahead.length > 0 && l.buy > 0 && (
+                            <span className="block text-[12px] text-slate-500 break-words leading-snug">На складі є, але раніше потрібне: СЕС-{l.ahead[0].id} {l.ahead[0].name}{l.ahead.length > 1 ? ` і ще ${l.ahead.length - 1}` : ''}</span>
+                        )}
+                        {l.buy > 0 && <SimilarNote list={l.similar} />}
+                        {(asked || nom?.tracking_mode === 'lot') && (
+                            <span className="flex flex-wrap gap-1.5 mt-1">
+                                {asked && <Chip tone="info">просили закупити</Chip>}
+                                {nom?.tracking_mode === 'lot' && <Chip tone="neutral" icon={FaLayerGroup}>{nom.lot_unit_name || 'бухти'}</Chip>}
+                            </span>
+                        )}
+                    </span>
+                    <span className="hidden lg:block text-right text-[13.5px] font-bold tabular-nums text-slate-900">{num(l.need)} <span className="text-[11.5px] font-medium text-slate-500">{l.unit}</span></span>
+                    {cell(l.issued, 'text-emerald-700')}{cell(l.reserved, 'text-indigo-700')}{cell(l.stock, 'text-amber-800')}
+                    <span className={`hidden lg:block text-right text-[13.5px] tabular-nums ${short.v > 0 ? `font-bold ${short.t}` : 'text-slate-300'}`}>{short.v > 0 ? num(short.v) : '—'}{l.buy <= 0 && l.way > 0 && <span className="block text-[11px] font-medium">їде</span>}</span>
+                    <FaChevronDown size={10} className={`hidden lg:block text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isOpen && (
-                    <div className="px-3 sm:px-4 pb-3">
-                        <div className="text-[12.5px] text-slate-600 mb-2">{s.hint}</div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-[12.5px] bg-white border border-slate-200 rounded-lg px-3 py-2">
-                            {[['Потрібно', s.required], ['Видано', s.issued], ['У резерві', s.mine], ['Лишилось', s.left], ['В дорозі', s.inc], ['Вільно на складах', s.free]].map(([k, v]) => (
-                                <div key={k} className="flex items-center justify-between gap-2">
-                                    <span className="text-slate-500">{k}</span>
-                                    <b className="tabular-nums text-slate-900">{num(v)} <span className="text-[11px] font-semibold text-slate-400">{unit}</span></b>
-                                </div>
-                            ))}
+                    <div className="px-3.5 pb-3">
+                        <div className="text-[12.5px] text-slate-600 break-words">
+                            {l.sku && <span className={`${T.mono} mr-2`}>{l.sku}</span>}
+                            <Dots text={(supply.stock.get(l.nomId) || []).filter(w => w.onHand > 0).map(w => `${w.name}: лежить ${num(w.onHand)}, вільно ${num(w.free)}`).join(' · ') || 'На складах немає'} />
                         </div>
-                        {activeWarehouses.some(w => stockAt(n.nomenclature_id, w.id).onHand > 0 || myReserved(n.nomenclature_id, w.id) > 0) && (
-                            <div className="mt-1.5 text-[12px] text-slate-500 break-words">
-                                По складах: {activeWarehouses
-                                    .filter(w => stockAt(n.nomenclature_id, w.id).onHand > 0 || myReserved(n.nomenclature_id, w.id) > 0)
-                                    .map(w => `${w.name} — вільно ${num(stockAt(n.nomenclature_id, w.id).available)}${myReserved(n.nomenclature_id, w.id) > 0 ? `, наш резерв ${num(myReserved(n.nomenclature_id, w.id))}` : ''}`)
-                                    .join(' · ')}
-                            </div>
-                        )}
-                        {canProv && (
-                            <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                {['reserve', 'issue', 'unreserve', 'return', 'order'].map(mode => {
-                                    const why = mode === 'order' && activeReq ? 'Заявка вже є' : blockedReason(mode, s);
-                                    const on = form?.mode === mode && form.item.nomenclature_id === n.nomenclature_id && !form.item.__offSpec;
+                        {(canProv || canIssue) && (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                                {(canProv ? ['issue', 'reserve', 'order', 'unreserve', 'return'] : ['issue']).filter(mode => !blockedReason(mode, s)).map(mode => {
+                                    const on = form?.mode === mode && form.item.nomenclature_id === l.nomId && !form.item.__offSpec && !form.item.__left;
                                     return (
-                                        <Btn key={mode} size="sm" variant={on ? 'primary' : why ? 'outline' : OPS[mode].variant}
-                                            icon={OPS[mode].icon} disabled={!!why} title={why || OPS[mode].label}
-                                            onClick={() => (on ? setForm(null) : startOp(mode, n))}>
+                                        <Btn key={mode} size="sm" variant={on ? 'on' : 'outline'} icon={OPS[mode].icon} disabled={mode === 'order' && !!asked}
+                                            title={mode === 'order' && asked ? 'Уже просили' : OPS[mode].label} onClick={() => (on ? setForm(null) : startOp(mode, item))}>
                                             {OPS[mode].short}
                                         </Btn>
                                     );
                                 })}
                             </div>
                         )}
-                        {renderForm(n)}
+                        {renderForm(item)}
                     </div>
                 )}
             </li>
         );
     };
 
-    const status = getObjectStatus(inst.status);
-    const showStatus = !['planning', 'in_progress'].includes(inst.status);
+    const c = o.counts;
+    const extra = o.extra.filter(e => !leftIds.has(e.id));
+    const mainAction = (() => {
+        if (o.phase === 'closed' || !o.lines.length) return null;
+        const issueBtn = canIssue && c.give > 0 && { key: 'issue', label: `Видати · ${c.give}`, icon: FaArrowUp, variant: 'ok', run: () => setKit('issue') };
+        const reserveBtn = canIssue && c.stock > 0 && { key: 'reserve', label: `Відкласти · ${c.stock}`, icon: FaLock, variant: 'accent', run: () => setKit('reserve') };
+        const buyBtn = c.buy > 0 && { key: 'buy', label: `Докупити · ${c.buy}`, icon: FaShoppingCart, variant: 'outline', run: () => navigate(`/provisioning?tab=need&obj=${o.id}`) };
+        // Перед виїздом головне — видати, заздалегідь — відкласти
+        const list = (o.phase === 'trip' ? [issueBtn, reserveBtn, buyBtn] : [reserveBtn, issueBtn, buyBtn]).filter(Boolean);
+        return list.map((b, i) => <Btn key={b.key} variant={i === 0 ? b.variant : 'outline'} icon={b.icon} onClick={b.run}>{b.label}</Btn>);
+    })();
 
     return (
-        <div className="space-y-2.5">
-            {/* Шапка об'єкта */}
-            <Card pad="p-3">
-                <button type="button" onClick={onBack}
-                    className="text-[12.5px] font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 mb-1.5">
-                    <FaChevronLeft size={9} /> Усі об'єкти
-                </button>
-                <div className="flex items-start gap-3 flex-wrap">
-                    <div className="min-w-0 flex-1">
-                        <div className="text-[16px] font-bold text-slate-900 leading-snug break-words">
-                            <span className={`${T.mono} mr-1.5`}>СЕС-{inst.custom_id}</span>{inst.name}
-                        </div>
-                        <div className="text-[12.5px] text-slate-500 break-words">
-                            {[inst.client?.company_name || inst.client?.name, inst.client?.populated_place, inst.managerName].filter(Boolean).join(' · ') || 'Клієнт не вказаний'}
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            {inst.workflow_stage && <Chip tone="neutral" icon={FaHardHat}>{getStageGroupLabel(inst.workflow_stage)}</Chip>}
-                            {showStatus && <Chip tone={status.tone}>{status.label}</Chip>}
-                            {inst.mine && <Chip tone="accent">мій</Chip>}
-                            <button type="button" onClick={() => navigate(`/project/${inst.custom_id}`)}
-                                className="h-6 px-2 rounded-md text-[12px] font-semibold text-indigo-600 hover:bg-indigo-50 inline-flex items-center gap-1.5">
-                                <FaExternalLinkAlt size={9} /> Картка об'єкта
-                            </button>
+        <div className="space-y-3">
+            <Card pad="p-3.5" className="space-y-3">
+                {!embedded && (
+                    <div>
+                        {/* Прийшли з іншої сторінки — назад веде кнопка в шапці, другої не треба */}
+                        {!backLabel && <button type="button" onClick={onBack} className="h-8 -ml-1 px-1 text-[13px] font-semibold text-indigo-700 hover:underline inline-flex items-center gap-1.5">
+                            <FaChevronLeft size={10} /> Усі об'єкти
+                        </button>}
+                        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                            <div className="min-w-0 flex-1 basis-[240px]">
+                                <h2 className="text-[18px] font-bold text-slate-900 leading-snug break-words">{o.name}</h2>
+                                <div className="text-[13px] text-slate-500 break-words"><Dots items={[`СЕС-${o.id}`, o.client, o.place, o.manager]} /></div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <PhaseChip o={o} today={supply.today} />
+                                    {o.stage && o.phase !== 'closed' && <Chip tone="neutral">етап «{getStageGroupLabel(o.stage)}»</Chip>}
+                                </div>
+                            </div>
+                            <Btn onClick={() => navigate(`/project/${o.id}`)}>Картка об'єкта <FaChevronRight size={9} /></Btn>
                         </div>
                     </div>
-                    {/* На телефоні — окремим рядком на всю ширину, щоб назва об'єкта не стискалась */}
-                    {(canProv || readiness != null) && (
-                        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                            {canProv && (
-                                <Btn variant="outline" icon={FaClipboardList} onClick={() => onManual?.('complectation')}>
-                                    Комплектація вручну
-                                </Btn>
-                            )}
-                            {readiness != null && (
-                                <div className="text-right ml-auto sm:ml-0">
-                                    <div className="text-[20px] font-black tabular-nums text-slate-900 leading-none">{readiness}%</div>
-                                    <div className="text-[11.5px] font-semibold text-slate-400 mt-0.5">забезпечено</div>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
+                )}
+                <SupplyRoute o={o} picked={posFilter === 'all' ? null : posFilter} onPick={c.all > 0 ? setPosFilter : undefined} />
+                {(mainAction?.length > 0 || canProv) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {mainAction}
+                        {canProv && (
+                            <Btn variant={c.all ? 'ghost' : o.step.key === 'spec' ? 'accent' : 'outline'} icon={FaClipboardList} onClick={() => setManual(MANUAL_TASK.spec)}>
+                                {c.all ? 'Змінити комплектацію' : 'Внести комплектацію'}
+                            </Btn>
+                        )}
+                    </div>
+                )}
+                {kit && <KitPanel key={kit} o={o} stock={supply.stock} mode={kit} onClose={() => setKit(null)} onDone={refresh} />}
             </Card>
 
             {alertsNode}
@@ -794,7 +636,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                     </div>
 
                     {backBulk && (
-                        <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 space-y-2">
+                        <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200/80 space-y-2">
                             <label className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-slate-600">
                                 На склад
                                 <select className={`${T.select} !w-auto`} value={backBulk.whId ?? ''} disabled={backBulk.done || busy}
@@ -802,7 +644,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                                     {activeWarehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
                                 </select>
                             </label>
-                            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                            <ul className="divide-y divide-slate-200/70 rounded-lg border border-slate-200">
                                 {backBulk.steps.map(st => (
                                     <li key={st.key} className="px-3 py-2 flex items-start gap-2.5">
                                         <input type="checkbox" checked={st.on} disabled={!!st.result || busy}
@@ -828,7 +670,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                         </div>
                     )}
 
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {leftovers.map(l => {
                             const item = leftItem(l);
                             const unit = unitOf(l.nomenclature_id);
@@ -840,8 +682,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                                         <div className="min-w-0 flex-1 basis-[220px]">
                                             <div className="text-[13px] font-semibold text-slate-900 break-words">{nomOf(l.nomenclature_id)?.fullName || l.name}</div>
                                             <div className="text-[12px] text-slate-500 break-words">
-                                                було {num(l.old_q)} → стало {num(l.new_q)} · видано {num(l.issued)}
-                                                {parseFloat(l.kept) > 0 ? ` · лишили на об'єкті ${num(l.kept)}` : ''}
+                                                <Dots items={[`було ${num(l.old_q)} → стало ${num(l.new_q)}`, `видано ${num(l.issued)}`, parseFloat(l.kept) > 0 && `лишили на об'єкті ${num(l.kept)}`]} />
                                             </div>
                                             <div className="mt-1 flex flex-wrap gap-1.5">
                                                 {back > 0 && <Chip tone="warn">повернути {num(back)} {unit}</Chip>}
@@ -853,14 +694,14 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                                                 {back > 0 && ['return', 'keep'].map(mode => {
                                                     const on = form?.mode === mode && form.item.__left && form.item.nomenclature_id === l.nomenclature_id;
                                                     return (
-                                                        <Btn key={mode} size="sm" variant={on ? 'primary' : OPS[mode].variant} icon={OPS[mode].icon}
+                                                        <Btn key={mode} size="sm" variant={on ? 'on' : OPS[mode].variant} icon={OPS[mode].icon}
                                                             onClick={() => (on ? setForm(null) : startOp(mode, item))}>{OPS[mode].short}</Btn>
                                                     );
                                                 })}
                                                 {release > 0 && (() => {
                                                     const on = form?.mode === 'unreserve' && form.item.__left && form.item.nomenclature_id === l.nomenclature_id;
                                                     return (
-                                                        <Btn size="sm" variant={on ? 'primary' : OPS.unreserve.variant} icon={OPS.unreserve.icon}
+                                                        <Btn size="sm" variant={on ? 'on' : OPS.unreserve.variant} icon={OPS.unreserve.icon}
                                                             onClick={() => (on ? setForm(null) : startOp('unreserve', item))}>{OPS.unreserve.short}</Btn>
                                                     );
                                                 })()}
@@ -875,92 +716,40 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                 </div>
             )}
 
-            {loading ? <Card><Skeleton rows={8} /></Card> : needs.length === 0 ? (
+            {!o.lines.length ? (
                 <Card>
-                    <EmptyState icon={FaBoxOpen} title="Специфікація порожня або не затверджена"
-                        hint="Оцифруйте специфікацію на етапі проекту або внесіть комплектацію вручну.">
-                        {canProv && <Btn variant="accent" icon={FaClipboardList} onClick={() => onManual?.('complectation')}>Внести вручну</Btn>}
-                    </EmptyState>
+                    <EmptyState icon={FaBoxOpen} title={o.step.key === 'early' ? 'Специфікація ще не потрібна' : 'Специфікації немає'}
+                        hint={o.step.key === 'early' ? 'Вона з\'явиться, коли клієнт погодить пропозицію.' : 'Завантажте її на етапі «Комплектація» в картці об\'єкта або внесіть вручну.'} />
                 </Card>
-            ) : <>
-                {/* Усе одразу: план видно перед проведенням */}
-                {canProv && (reservePlan.length > 0 || issuePlan.length > 0) && (
-                    <Card pad="p-3" className="space-y-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[13px] font-bold text-slate-900 mr-auto">Одразу на всі позиції</span>
-                            {reservePlan.length > 0 && (
-                                <Btn size="sm" variant={bulk?.mode === 'reserve' ? 'primary' : 'accent'} icon={FaLock}
-                                    onClick={() => setBulk(b => (b?.mode === 'reserve' && !b.done ? null : { mode: 'reserve', steps: reservePlan.map(x => ({ ...x })) }))}>
-                                    Зарезервувати вільне · {new Set(reservePlan.map(x => x.item.nomenclature_id)).size}
-                                </Btn>
-                            )}
-                            {issuePlan.length > 0 && (
-                                <Btn size="sm" variant={bulk?.mode === 'issue' ? 'primary' : 'ok'} icon={FaArrowUp}
-                                    onClick={() => setBulk(b => (b?.mode === 'issue' && !b.done ? null : { mode: 'issue', steps: issuePlan.map(x => ({ ...x })) }))}>
-                                    Видати зарезервоване · {new Set(issuePlan.map(x => x.item.nomenclature_id)).size}
-                                </Btn>
-                            )}
-                        </div>
-                        {bulk && (
-                            <div className="rounded-lg border border-slate-200 overflow-hidden">
-                                <div className="px-3 py-2 bg-slate-50 text-[12.5px] font-semibold text-slate-600">
-                                    {bulk.mode === 'reserve' ? 'Поставимо в резерв під об\'єкт' : 'Видамо на об\'єкт'} — зніміть позначку з того, що не треба
-                                </div>
-                                <ul className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-                                    {bulk.steps.map(st => (
-                                        <li key={st.key} className="px-3 py-2 flex items-start gap-2.5">
-                                            <input type="checkbox" checked={st.on} disabled={!!st.result || busy}
-                                                onChange={() => setBulk(b => ({ ...b, steps: b.steps.map(x => (x.key === st.key ? { ...x, on: !x.on } : x)) }))}
-                                                className="mt-1 w-4 h-4 accent-indigo-600 flex-shrink-0" aria-label={nameOf(st.item)} />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="text-[13px] font-semibold text-slate-800 break-words">{nameOf(st.item)}</div>
-                                                <div className="text-[12px] text-slate-500">
-                                                    {num(st.qty)} {unitOf(st.item.nomenclature_id)} · зі складу «{whName(st.whId)}»
-                                                </div>
-                                                {st.result && !st.result.ok && <div className="text-[12px] font-semibold text-rose-600 break-words">{st.result.msg}</div>}
-                                            </div>
-                                            {st.result && (st.result.ok
-                                                ? <Chip tone="ok" icon={FaCheck}>готово</Chip>
-                                                : <Chip tone="danger" icon={FaTimes}>не вдалося</Chip>)}
-                                        </li>
-                                    ))}
-                                </ul>
-                                <div className="px-3 py-2 border-t border-slate-100 flex justify-end gap-2">
-                                    <Btn size="sm" variant="ghost" onClick={() => setBulk(null)}>{bulk.done ? 'Закрити' : 'Скасувати'}</Btn>
-                                    {!bulk.done && (
-                                        <Btn size="sm" variant={bulk.mode === 'reserve' ? 'accent' : 'ok'} icon={FaCheck} onClick={runBulk}
-                                            disabled={busy || !bulk.steps.some(x => x.on)}>
-                                            {busy ? 'Проводимо…' : `Провести · ${bulk.steps.filter(x => x.on).length}`}
-                                        </Btn>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-                    </Card>
-                )}
-
-                {/* Позиції */}
+            ) : (
                 <div className={`${T.card} overflow-hidden`}>
-                    <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 space-y-2">
-                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                            {POS_FILTERS.map(f => (counts[f.key] > 0 || f.key === 'all') && (
-                                <button key={f.key} type="button" onClick={() => setPosFilter(f.key)} className={chipBtn(posFilter === f.key)}>
-                                    {f.label} <span className={`tabular-nums ${posFilter === f.key ? 'opacity-70' : 'text-slate-400'}`}>{counts[f.key]}</span>
-                                </button>
-                            ))}
+                    {lines.length > 8 && (
+                        <div className="p-2.5 border-b border-slate-200/80 relative">
+                            <FaSearch className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
+                            <input className={`${T.input} pl-8`} value={q} onChange={e => setQ(e.target.value)} placeholder="Знайти позицію…" aria-label="Знайти позицію" />
                         </div>
-                        {positions.length > 8 && (
-                            <div className="relative">
-                                <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={11} />
-                                <input className={`${T.input} pl-8`} value={q} onChange={e => setQ(e.target.value)} placeholder="Пошук позиції або артикулу…" />
-                            </div>
-                        )}
+                    )}
+                    <div className={`hidden ${COLS} px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[12px] font-semibold text-slate-500`}>
+                        <span>Позиція</span><span className="text-right">Треба</span><span className="text-right">Видано</span><span className="text-right">У резерві</span><span className="text-right">Є на складі</span><span className="text-right">Докупити</span><span />
                     </div>
-                    {shown.length === 0
-                        ? <div className="px-4 py-5 text-center text-[13px] text-slate-400">За цим фільтром позицій немає</div>
-                        : <ul className="divide-y divide-slate-100">{shown.map(renderPosition)}</ul>}
+                    {shown.length === 0 ? <div className="px-4 py-6 text-center text-[13px] text-slate-500">Тут позицій немає</div> : LINE_STATES.map(st => {
+                        const rows = shown.filter(l => l.state === st.key);
+                        if (!rows.length) return null;
+                        const active = posFilter !== 'all' || !!q.trim();
+                        const hide = closed[st.key] ?? (st.key === 'done' && !active && shown.some(l => l.state !== 'done'));
+                        return (
+                            <section key={st.key} className="border-b border-slate-200 last:border-b-0">
+                                <button type="button" onClick={() => setClosed(x => ({ ...x, [st.key]: !hide }))} aria-expanded={!hide}
+                                    className="w-full px-3.5 min-h-[40px] flex items-center gap-2 text-left hover:bg-slate-50">
+                                    <StateChip state={st.key} /> <span className="text-[13px] text-slate-600">{rows.length} {posWord(rows.length)}</span>
+                                    <FaChevronDown size={10} className={`ml-auto text-slate-400 transition-transform ${hide ? '' : 'rotate-180'}`} />
+                                </button>
+                                {!hide && <ul className="divide-y divide-slate-200/70 border-t border-slate-200/80">{rows.map(renderPosition)}</ul>}
+                            </section>
+                        );
+                    })}
                 </div>
-            </>}
+            )}
 
             {/* Версії специфікацій: чинна кожного виду і що змінилось проти попередньої */}
             {!loading && versions.length > 0 && (
@@ -969,19 +758,17 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                         className="w-full px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-left hover:bg-slate-50">
                         <FaHistory className="text-slate-500" size={12} />
                         <span className="text-[13.5px] font-bold text-slate-900">Версії специфікацій</span>
-                        <span className="text-[12px] text-slate-500 break-words">{versions.map(v => `${v.kind.short} V.${v.cur.version}`).join(' · ')}</span>
+                        <span className="text-[12px] text-slate-500 break-words"><Dots items={versions.map(v => `${v.kind.short} V.${v.cur.version}`)} /></span>
                         {versions.some(v => v.diff.length) && <Chip tone="warn">змінювались</Chip>}
                         <FaChevronDown size={10} className={`ml-auto text-slate-400 transition-transform ${versionsOpen ? 'rotate-180' : ''}`} />
                     </button>
                     {versionsOpen && (
-                        <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                        <ul className="divide-y divide-slate-200/70 border-t border-slate-200/80">
                             {versions.map(v => (
                                 <li key={v.kind.key} className="px-3 sm:px-4 py-2.5">
                                     <div className="text-[13px] font-bold text-slate-900">{v.kind.label}: V.{v.cur.version}</div>
                                     <div className="text-[12px] text-slate-500 break-words">
-                                        {[fmtDate(v.cur.confirmed_at || v.cur.created_at), v.cur.author, v.cur.name].filter(Boolean).join(' · ')}
-                                        {v.prev ? ` · замість V.${v.prev.version} від ${fmtDate(v.prev.confirmed_at || v.prev.created_at)}` : ' · перша версія'}
-                                        {v.archived > 1 ? ` · в архіві ${v.archived}` : ''}
+                                        <Dots items={[fmtDate(v.cur.confirmed_at || v.cur.created_at), v.cur.author, v.cur.name, v.prev ? `замість V.${v.prev.version} від ${fmtDate(v.prev.confirmed_at || v.prev.created_at)}` : 'перша версія', v.archived > 1 && `в архіві ${v.archived}`]} />
                                     </div>
                                     {v.prev && (v.diff.length === 0 ? (
                                         <div className="text-[12px] text-slate-400 mt-1">Позиції ті самі</div>
@@ -1013,12 +800,13 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
             {/* Заявки на закупівлю */}
             {!loading && requests.length > 0 && (
                 <div className={`${T.card} overflow-hidden`}>
-                    <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 flex items-center gap-2">
-                        <FaShoppingCart className="text-amber-500" size={12} />
+                    <button type="button" onClick={() => setRequestsOpen(v => !v)} aria-expanded={requestsOpen} className="w-full px-3.5 min-h-[44px] flex items-center gap-2 text-left hover:bg-slate-50">
+                        <FaShoppingCart className="text-slate-500" size={12} />
                         <span className="text-[13.5px] font-bold text-slate-900">Заявки на закупівлю</span>
-                        <Chip tone="warn">{requests.length}</Chip>
-                    </div>
-                    <ul className="divide-y divide-slate-100">
+                        <span className="text-[12.5px] text-slate-500">{requests.length}</span>
+                        <FaChevronDown size={10} className={`ml-auto text-slate-400 transition-transform ${requestsOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {requestsOpen && <ul className="divide-y divide-slate-200/70 border-t border-slate-200/80">
                         {requests.map(r => {
                             const closed = ['done', 'rejected'].includes(r.status);
                             return (
@@ -1026,7 +814,7 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                                     <div className="min-w-0 flex-1 basis-[200px]">
                                         <div className="text-[13px] font-semibold text-slate-900 break-words">{nomOf(r.nomenclature_id)?.fullName || `Номенклатура #${r.nomenclature_id}`}</div>
                                         <div className="text-[12px] text-slate-400 break-words">
-                                            {new Date(r.created_at).toLocaleDateString('uk-UA')}{r.source === 'auto_protection' ? ' · автоматично (захист)' : ''}{r.note && r.source !== 'auto_protection' ? ` · ${r.note}` : ''}
+                                            <Dots items={[new Date(r.created_at).toLocaleDateString('uk-UA'), r.source === 'auto_protection' ? 'автоматично (захист)' : r.note]} />
                                         </div>
                                     </div>
                                     <span className="text-[13px] font-bold tabular-nums text-amber-700">{num(r.quantity)} <span className="text-[11px] text-amber-500">{unitOf(r.nomenclature_id)}</span></span>
@@ -1037,34 +825,38 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                                 </li>
                             );
                         })}
-                    </ul>
+                    </ul>}
                 </div>
             )}
 
             {/* Видано поза специфікацією — можна повернути */}
-            {!loading && offSpec.length > 0 && (
+            {extra.length > 0 && (
                 <div className={`${T.card} overflow-hidden`}>
-                    <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 flex items-center gap-2">
+                    <button type="button" onClick={() => setExtraOpen(v => !v)} aria-expanded={extraOpen} className="w-full px-3.5 min-h-[44px] flex items-center gap-2 text-left hover:bg-slate-50">
                         <FaExclamationTriangle className="text-amber-500" size={12} />
-                        <span className="text-[13.5px] font-bold text-slate-900">Видано поза специфікацією</span>
-                        <Chip tone="warn">{offSpec.length}</Chip>
-                    </div>
-                    <ul className="divide-y divide-slate-100">
-                        {offSpec.map(row => {
-                            const item = { __offSpec: true, nomenclature_id: row.nomenclature_id, issued_quantity: row.quantity, specification_item_id: null, nomenclature_name: nomOf(row.nomenclature_id)?.fullName };
-                            const on = form?.item?.__offSpec && form.item.nomenclature_id === row.nomenclature_id;
-                            return (
-                                <li key={row.nomenclature_id} className="px-3 sm:px-4 py-2.5">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[13px] font-semibold text-slate-900 flex-1 min-w-0 break-words">{nomOf(row.nomenclature_id)?.fullName || `Номенклатура #${row.nomenclature_id}`}</span>
-                                        <span className="text-[13px] font-bold tabular-nums text-slate-900">{num(row.quantity)} <span className="text-[11px] text-slate-400">{unitOf(row.nomenclature_id)}</span></span>
-                                        {canProv && <Btn size="sm" variant={on ? 'primary' : 'softWarn'} icon={FaUndo} onClick={() => (on ? setForm(null) : startOp('return', item))}>Повернути</Btn>}
-                                    </div>
-                                    {renderForm(item)}
-                                </li>
-                            );
-                        })}
-                    </ul>
+                        <span className="text-[13.5px] font-bold text-slate-900">{o.lines.length ? 'Видано поза специфікацією' : 'Видано без специфікації'}</span>
+                        <span className="text-[12.5px] text-slate-500">{extra.length}</span>
+                        <FaChevronDown size={10} className={`ml-auto text-slate-400 transition-transform ${extraOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {extraOpen && (
+                        <ul className="divide-y divide-slate-200/70 border-t border-slate-200/80">
+                            {extra.map(e => {
+                                const back = offSpec.find(x => x.nomenclature_id === e.id)?.quantity || 0;
+                                const item = { __offSpec: true, nomenclature_id: e.id, issued_quantity: back, specification_item_id: null, nomenclature_name: e.name };
+                                const on = form?.item?.__offSpec && form.item.nomenclature_id === e.id;
+                                return (
+                                    <li key={e.id} className="px-3.5 py-2.5">
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                                            <span className="text-[13px] font-semibold text-slate-900 flex-1 basis-[200px] min-w-0 break-words">{e.name}</span>
+                                            <b className="text-[13px] tabular-nums text-slate-900">{num(e.qty)} {e.unit}</b>
+                                            {canProv && back > 0 && <Btn size="sm" variant={on ? 'on' : 'outline'} icon={FaUndo} onClick={() => (on ? setForm(null) : startOp('return', item))}>Повернути</Btn>}
+                                        </div>
+                                        {renderForm(item)}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
                 </div>
             )}
 
@@ -1082,12 +874,12 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                         <FaChevronDown size={10} className={`ml-auto text-slate-400 transition-transform ${offerOpen ? 'rotate-180' : ''}`} />
                     </button>
                     {offerOpen && (
-                        <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                        <ul className="divide-y divide-slate-200/70 border-t border-slate-200/80">
                             {offerEquip.map(o => (
                                 <li key={o.offer_item_id} className="px-3 sm:px-4 py-2 flex items-start gap-2">
                                     <div className="min-w-0 flex-1">
                                         <div className="text-[13px] font-semibold text-slate-900 break-words">{o.nomenclature_name || <span className="text-rose-600">не впізнано складом</span>}</div>
-                                        <div className="text-[12px] text-slate-500 break-words">{o.category_label}{o.offer_name ? ` · ${o.offer_name}` : ''}{o.match_source === 'fuzzy' ? ' · за схожістю' : ''}</div>
+                                        <div className="text-[12px] text-slate-500 break-words"><Dots items={[o.category_label, o.offer_name, o.match_source === 'fuzzy' && 'за схожістю']} /></div>
                                     </div>
                                     <span className="text-[13px] font-bold tabular-nums text-slate-900">{num(o.quantity)} <span className="text-[11px] text-slate-400">{o.unit_code || o.unit || ''}</span></span>
                                 </li>
@@ -1097,6 +889,10 @@ export default function ObjectSupply({ inst, warehouses, onBack, onChanged, aler
                 </div>
             )}
 
+            {manual && (
+                <ManualSpecBuilder key={manual.taskId} isOpen onClose={() => setManual(null)} onSuccess={refresh}
+                    installationId={o.id} taskId={manual.taskId} title={manual.title} showToast={toast} />
+            )}
         </div>
     );
 }

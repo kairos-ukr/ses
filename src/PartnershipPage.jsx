@@ -3,16 +3,24 @@ import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FaHandshake, FaPlus,
-  FaBolt, FaSearch, FaFilter, FaTools, 
-  FaClock, FaCheckCircle, FaExclamationTriangle, FaPause, FaTimes,
-  FaChevronLeft, FaChevronRight, FaCheck, FaInfoCircle, FaTrash, FaHardHat,
-  FaUserTie, FaBuilding, FaPhoneAlt, FaListUl
-} from "react-icons/fa";
+  FaFilter, FaTools, 
+  FaExclamationTriangle, FaTimes,
+  FaChevronLeft, FaChevronRight, FaCheck, FaInfoCircle, FaTrash,
+  FaBuilding, FaPhoneAlt
+} from "./ui/icons";
 import { supabase } from "./supabaseClient";
 import Layout from "./Layout";
 import { useAuth } from "./AuthProvider";
 import { TASKS, tasksOfGroup, normalizeGroupKey, getStageGroup, taskStatusMeta, taskDefaultStatus } from "./domain/stages";
+import { pill, Btn, Chip, SearchInput, Segmented } from "./ui";
+import { PageHead } from "./ui/page";
+import { Portrait } from "./ui/frame";
+import { StageName } from "./ui/StagePath";
 import { ACTIVE_OBJECT_STATUSES, getObjectStatus, COMPANY_NAMES } from "./domain/objects";
+import { normalizeUaPhone } from "./domain/clients";
+import { requireFreePhone, usePhoneOwners } from "./utils/clientPhone";
+import PhoneTaken from "./ui/PhoneTaken";
+import { Dots } from './ui';
 
 // --- CONSTANTS ---
 const PROJECTS_PER_PAGE = 6;
@@ -47,14 +55,14 @@ const Toast = memo(({ message, type = 'success', isVisible, onClose }) => {
       return () => clearTimeout(timer);
     }
   }, [isVisible, onClose]);
-  const styles = { success: 'bg-teal-600 text-white', error: 'bg-red-600 text-white', info: 'bg-blue-600 text-white' };
+  const styles = { success: 'border-emerald-200 text-emerald-800', error: 'border-rose-200 text-rose-800', info: 'border-slate-200 text-slate-800' };
   const icons = { success: <FaCheck />, error: <FaExclamationTriangle />, info: <FaInfoCircle /> };
   return (
     <AnimatePresence>
       {isVisible && (
         <motion.div initial={{ opacity: 0, x: 300, scale: 0.8 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 300, scale: 0.8 }} className="fixed top-20 right-4 z-[100] max-w-[90vw]">
-          <div className={`${styles[type] || styles.info} rounded-lg shadow-lg p-4 min-w-[280px] border border-white/10`}>
-            <div className="flex items-center space-x-3">{icons[type] || icons.info}<span className="font-medium text-sm">{message}</span><button onClick={onClose} className="ml-auto text-white/80 hover:text-white transition-colors"><FaTimes className="text-sm" /></button></div>
+          <div className={`${styles[type] || styles.info} bg-white rounded-xl shadow-xl px-4 py-3 min-w-[280px] border`}>
+            <div className="flex items-center space-x-3">{icons[type] || icons.info}<span className="font-medium text-sm">{message}</span><button onClick={onClose} className="ml-auto text-slate-400 hover:text-slate-700 transition-colors"><FaTimes className="text-sm" /></button></div>
           </div>
         </motion.div>
       )}
@@ -66,7 +74,7 @@ const ConfirmationModal = ({ isOpen, onClose, onConfirm, title, message }) => {
     return (
         <AnimatePresence>
             {isOpen && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4" onClick={onClose}>
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] z-[100] flex items-center justify-center p-4" onClick={onClose}>
                     <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="bg-white rounded-xl w-full max-w-md shadow-2xl p-6" onClick={e => e.stopPropagation()}>
                         <div className="flex items-start gap-4">
                             <div className="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100"><FaExclamationTriangle className="h-6 w-6 text-red-600" /></div>
@@ -111,6 +119,7 @@ export default function PartnershipPage() {
     
     const [showInlineClientForm, setShowInlineClientForm] = useState(false);
     const [inlineClient, setInlineClient] = useState({ name: '', company_name: '', phone: '' });
+    const phoneOwners = usePhoneOwners(inlineClient.phone);
 
     const [confirmModal, setConfirmModal] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {} });
 
@@ -309,8 +318,9 @@ export default function PartnershipPage() {
                 const payload = {
                     name,
                     company_name: (inlineClient.company_name || '').trim() || null,
-                    phone: (inlineClient.phone || '').trim() || null,
+                    phone: normalizeUaPhone(inlineClient.phone) || null,
                 };
+                await requireFreePhone(payload.phone);
 
                 const { data: created, error: createErr } = await supabase
                     .from('clients')
@@ -382,58 +392,24 @@ export default function PartnershipPage() {
 
     return (
         <Layout>
-            <div className="p-4 sm:p-8 space-y-6 max-w-[1600px] mx-auto pb-safe min-h-[calc(100vh-80px)] flex flex-col text-slate-800 bg-slate-50/50">
+            <div className="p-3 sm:px-7 sm:py-6 space-y-4 max-w-[1500px] mx-auto pb-safe flex flex-col text-slate-800">
                 <Toast message={toast.message} type={toast.type} isVisible={toast.isVisible} onClose={hideToast} />
                 <ConfirmationModal {...confirmModal} onClose={() => setConfirmModal({ ...confirmModal, isOpen: false })} />
                 
                 {/* --- HEADER --- */}
                 <div className="flex flex-col gap-4 flex-none">
-                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 bg-teal-100 text-teal-600 rounded-xl flex items-center justify-center text-2xl shadow-sm border border-teal-200">
-                                <FaHandshake />
-                            </div>
-                            <div>
-                                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800">Партнерство</h1>
-                                <p className="text-slate-500 text-sm mt-1">Управління об'єктами по співпраці (Підряди)</p>
-                            </div>
-                        </div>
-                        <button onClick={handleAddProject} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-teal-600 text-white rounded-xl font-bold shadow-lg hover:bg-teal-700 active:scale-95 transition-all w-full sm:w-auto">
-                            <FaPlus/> <span>Додати об'єкт</span>
-                        </button>
-                    </div>
+                    <PageHead title="Партнерство">
+                        <Btn variant="accent" icon={FaPlus} onClick={handleAddProject}>Додати об'єкт</Btn>
+                    </PageHead>
 
                     {/* SEARCH & FILTERS ROW */}
-                    <div className="flex flex-col gap-3">
-                        <div className="relative w-full">
-                            <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"/>
-                            <input 
-                                type="text" 
-                                placeholder="Пошук (Назва, Партнер, Відповідальний)..." 
-                                value={searchTerm} 
-                                onChange={(e) => setSearchTerm(e.target.value)} 
-                                className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 transition shadow-sm text-sm outline-none"
-                            />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                            {myEmployeeId ? (
-                                <div className="bg-white p-1 rounded-xl border border-slate-200 flex items-center shadow-sm flex-1 sm:flex-none">
-                                    <button onClick={() => setOnlyMyProjects(false)} className={`flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-bold transition-all ${!onlyMyProjects ? 'bg-teal-50 text-teal-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>Всі</button>
-                                    <button onClick={() => setOnlyMyProjects(true)} className={`flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 ${onlyMyProjects ? 'bg-teal-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-700'}`}>
-                                        <FaUserTie className={onlyMyProjects ? "text-white" : "text-slate-400"} />
-                                        <span>Мої</span>
-                                    </button>
-                                </div>
-                            ) : <div></div>}
-
-                            <button 
-                                onClick={() => setShowFilters(!showFilters)} 
-                                className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold transition shadow-sm border ${showFilters ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
-                            >
-                                <FaFilter/> <span>Фільтри</span>
-                            </button>
-                        </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        {myEmployeeId && (
+                            <Segmented value={onlyMyProjects ? 'mine' : 'all'} onChange={v => setOnlyMyProjects(v === 'mine')}
+                                options={[{ value: 'all', label: 'Усі' }, { value: 'mine', label: 'Мої' }]} />
+                        )}
+                        <SearchInput value={searchTerm} onChange={setSearchTerm} placeholder="Назва, партнер, людина" className="flex-1 min-w-[200px]" />
+                        <Btn icon={FaFilter} variant={showFilters ? 'on' : 'outline'} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Фільтри</Btn>
                     </div>
 
                     <AnimatePresence>
@@ -441,18 +417,18 @@ export default function PartnershipPage() {
                             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                                 <div className="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4 shadow-sm">
                                     <div>
-                                        <span className="text-xs font-bold text-slate-400 uppercase mb-2 block">Статус робіт</span>
+                                        <span className="text-[12.5px] font-medium text-slate-600 mb-2 block">Статус робіт</span>
                                         <div className="flex flex-wrap gap-2">
                                             {[{ v: 'active', l: 'Активні' }, { v: 'all', l: 'Всі' }, { v: 'planning', l: 'План' }, { v: 'in_progress', l: 'Робота' }, { v: 'on_hold', l: 'Пауза' }, { v: 'completed', l: 'Фініш' }, { v: 'lost', l: 'Втрачено' }, { v: 'cancelled', l: 'Відміна' }].map((s) => (
-                                                <button key={s.v} onClick={() => setStatusFilter(s.v)} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${statusFilter === s.v ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{s.l}</button>
+                                                <button key={s.v} onClick={() => setStatusFilter(s.v)} className={pill(statusFilter === s.v)}>{s.l}</button>
                                             ))}
                                         </div>
                                     </div>
                                     <div>
-                                        <span className="text-xs font-bold text-slate-400 uppercase mb-2 block">Компанія-виконавець (Наша)</span>
+                                        <span className="text-[12.5px] font-medium text-slate-600 mb-2 block">Компанія-виконавець (Наша)</span>
                                         <div className="flex flex-wrap gap-2">
                                             {[{ v: 'all', l: 'Всі' }, ...ALLOWED_COMPANIES.map(c => ({v: c, l: c}))].map((c) => (
-                                                <button key={c.v} onClick={() => setCompanyFilter(c.v)} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${companyFilter === c.v ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{c.l}</button>
+                                                <button key={c.v} onClick={() => setCompanyFilter(c.v)} className={pill(companyFilter === c.v)}>{c.l}</button>
                                             ))}
                                         </div>
                                     </div>
@@ -465,8 +441,8 @@ export default function PartnershipPage() {
                 {/* --- GRID --- */}
                 <div className="flex-1 min-h-[300px]">
                     {loading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-64 bg-white rounded-xl animate-pulse shadow-sm border border-slate-100"></div>)}
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                            {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-64 bg-white rounded-xl animate-pulse shadow-sm border border-slate-200/80"></div>)}
                         </div>
                     ) : projects.length === 0 ? (
                         <div className="text-center py-20 bg-white rounded-2xl border border-dashed border-slate-300">
@@ -475,7 +451,7 @@ export default function PartnershipPage() {
                             <p className="text-slate-400 text-sm">Спробуйте змінити фільтри пошуку</p>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                             {projects.map((project) => {
                                 const statusInfo = getStatusInfo(project.status);
                                 
@@ -492,59 +468,52 @@ export default function PartnershipPage() {
                                         initial={{ opacity: 0, y: 10 }}
                                         animate={{ opacity: 1, y: 0 }}
                                         exit={{ opacity: 0, y: -10 }}
-                                        className="bg-white border border-slate-200 rounded-2xl p-0 shadow-sm flex flex-col hover:shadow-md transition-all overflow-hidden"
+                                        className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col hover:shadow-md hover:border-indigo-200 transition-[box-shadow,border-color] overflow-hidden"
                                     >
                                         {/* HEADER CARD */}
-                                        <div className="bg-slate-50/50 border-b border-slate-100 p-5 pb-4">
-                                            <div className="flex justify-between items-start gap-2 mb-2">
-                                                <span className="text-xs font-mono font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded shadow-sm">#{project.custom_id}</span>
-                                                <div title={statusInfo.label} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold text-white shadow-sm ${statusInfo.color}`}>
-                                                    <span>{statusInfo.label}</span>
-                                                </div>
+                                        <div className="px-5 pt-4">
+                                            <div className="flex justify-between items-center gap-2 mb-1.5">
+                                                <span className="text-[12.5px] tabular-nums font-medium text-slate-500">СЕС-{project.custom_id}</span>
+                                                <Chip tone={getObjectStatus(project.status).tone}>{statusInfo.label}</Chip>
                                             </div>
-                                            <h3 className="text-lg font-bold text-slate-800 leading-tight line-clamp-2" title={project.name}>{project.name || 'Обʼєкт без назви'}</h3>
+                                            <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 leading-snug break-words">{project.name || 'Обʼєкт без назви'}</h3>
                                             
                                             {/* B2B2C Рядок клієнта */}
-                                            <p className="text-xs text-slate-500 mt-2 flex items-center gap-1.5 font-medium truncate">
-                                                <FaBuilding className="text-slate-400 shrink-0"/>
-                                                <span className="truncate">
-                                                    {project.client?.name ? `${project.client.name} • ` : ''}
-                                                    {project.client?.contractor_company || project.client?.company_name || 'Компанія-партнер'}
+                                            <p className="text-[12.5px] text-slate-500 mt-1 flex items-start gap-1.5">
+                                                <FaBuilding className="mt-0.5 text-slate-400 shrink-0"/>
+                                                <span className="min-w-0 break-words">
+                                                    <Dots items={[project.client?.name, project.client?.contractor_company || project.client?.company_name || 'Компанія-партнер']} />
                                                 </span>
                                             </p>
                                         </div>
 
-                                        <div className="p-5 flex-1 flex flex-col">
+                                        <div className="px-5 py-4 flex-1 flex flex-col">
                                             {/* Наш відповідальний та Потужність */}
                                             <div className="flex items-center justify-between mb-4">
-                                                <div className="flex items-center gap-3 bg-slate-50 border border-slate-100 rounded-xl p-2 pr-4 flex-1 mr-3">
-                                                    <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-                                                        <FaHardHat size={16}/>
-                                                    </div>
-                                                    <div className="overflow-hidden">
-                                                        <div className="text-[9px] text-slate-400 uppercase font-bold tracking-wider">Наш відповідальний</div>
-                                                        <div className="text-sm font-bold text-slate-800 truncate" title={project.responsible_employee?.name}>
+                                                <div className="flex items-center gap-2.5 flex-1 min-w-0 mr-3">
+                                                    <Portrait name={project.responsible_employee?.name} className="w-9 h-9 text-[12.5px]" />
+                                                    <div className="min-w-0">
+                                                        <div className="text-[12.5px] text-slate-600 font-medium">Наш відповідальний</div>
+                                                        <div className="text-[13.5px] font-medium text-slate-800 break-words">
                                                             {project.responsible_employee?.name || 'Не призначено'}
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="text-xs font-bold text-slate-500 flex flex-col items-end shrink-0">
-                                                    <span className="text-[9px] text-slate-400 uppercase tracking-wider">Потужність</span>
-                                                    <span className="flex items-center gap-1 text-slate-700 mt-0.5">
-                                                        <FaBolt className="text-amber-500" />
-                                                        {project.capacity_kw ? `${project.capacity_kw} кВт` : 'N/A'}
+                                                <div className="flex flex-col items-end shrink-0">
+                                                    <span className="text-[12.5px] text-slate-600 font-medium">Потужність</span>
+                                                    <span className="text-[13.5px] font-medium text-slate-800 tabular-nums">
+                                                        {project.capacity_kw ? `${project.capacity_kw} кВт` : '—'}
                                                     </span>
                                                 </div>
                                             </div>
 
                                             {/* ДИНАМІЧНИЙ БЛОК: ЗАВДАННЯ ПОТОЧНОГО ЕТАПУ */}
-                                            <div className="bg-slate-50/50 rounded-xl border border-slate-100 p-4 mt-auto">
-                                                <h4 className="text-[11px] font-semibold text-slate-500 mb-3 flex items-center gap-1.5 border-b border-slate-200 pb-2">
-                                                    <FaListUl className="text-indigo-400" /> 
-                                                    Етап: <span className="text-indigo-600">{currentMacroStageInfo.label}</span>
+                                            <div className="mt-auto pt-3 border-t border-slate-200/70">
+                                                <h4 className="mb-1">
+                                                    <StageName stage={currentMacroStageKey}>{currentMacroStageInfo.label}</StageName>
                                                 </h4>
                                                 
-                                                <div className="grid grid-cols-1 gap-2.5">
+                                                <div className="divide-y divide-slate-200/70">
                                                     {activeTasks.length > 0 ? activeTasks.map(taskTemplate => {
                                                         const stageRecord = stagesFromDb.find(s => s.stage_key === taskTemplate.id);
                                                         
@@ -567,30 +536,16 @@ export default function PartnershipPage() {
                                                             ? employees.find(e => String(e.custom_id) === String(latestResponsibleId)) 
                                                             : null;
 
-                                                        const empInitial = employee ? employee.name.charAt(0).toUpperCase() : '?';
-
                                                         return (
-                                                            <div key={taskTemplate.id} className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-2.5 hover:border-teal-100 transition-colors">
+                                                            <div key={taskTemplate.id} className="py-2.5 flex flex-col gap-1">
                                                                 <div className="flex justify-between items-start gap-2">
-                                                                    <span className="font-bold text-slate-700 text-xs leading-tight flex-1">{taskTemplate.title}</span>
-                                                                    <div className={`px-2 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap shrink-0 ${meta.color}`}>
+                                                                    <span className="font-medium text-slate-800 text-[13.5px] leading-snug flex-1">{taskTemplate.title}</span>
+                                                                    <div className={`px-2 py-0.5 rounded border text-[12px] font-bold whitespace-nowrap shrink-0 ${meta.color}`}>
                                                                         {meta.label}
                                                                     </div>
                                                                 </div>
-                                                                <div className={`flex items-center gap-2 text-[10px] px-2 py-1.5 rounded-md w-full border ${employee ? 'bg-teal-50/50 border-teal-100 text-teal-800' : 'bg-slate-50 border-slate-100 text-slate-500'}`}>
-                                                                    {employee ? (
-                                                                        <>
-                                                                            <div className="w-5 h-5 rounded-full bg-teal-600 text-white flex items-center justify-center text-[9px] font-bold shrink-0">
-                                                                                {empInitial}
-                                                                            </div>
-                                                                            <span className="font-bold whitespace-normal leading-tight">{employee.name}</span>
-                                                                        </>
-                                                                    ) : (
-                                                                        <>
-                                                                            <FaUserTie className="text-slate-400 shrink-0" />
-                                                                            <span className="italic font-medium">Виконавця не призначено</span>
-                                                                        </>
-                                                                    )}
+                                                                <div className="text-[12.5px] text-slate-500">
+                                                                    {employee ? employee.name : 'Виконавця не призначено'}
                                                                 </div>
                                                             </div>
                                                         );
@@ -602,13 +557,13 @@ export default function PartnershipPage() {
                                         </div>
 
                                         {/* Футер картки */}
-                                        <div className="bg-slate-50 border-t border-slate-100 p-3 flex justify-between items-center gap-3">
+                                        <div className="border-t border-slate-200/70 px-3 py-2.5 flex justify-between items-center gap-3">
                                             <div className="flex items-center gap-1">
-                                                <button onClick={() => handleEditProject(project)} className="p-2.5 text-slate-400 hover:text-teal-600 hover:bg-white rounded-lg transition-colors shadow-sm border border-transparent hover:border-slate-200" title="Швидке редагування">
+                                                <button onClick={() => handleEditProject(project)} className="w-10 h-10 inline-flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-slate-100 rounded-lg transition-colors" title="Швидке редагування">
                                                     <FaTools size={14}/>
                                                 </button>
                                                 {canDelete && (
-                                                    <button onClick={() => handleDelete(project.custom_id, project.name)} className="p-2.5 text-slate-400 hover:text-red-500 hover:bg-white rounded-lg transition-colors shadow-sm border border-transparent hover:border-slate-200" title="Видалити">
+                                                    <button onClick={() => handleDelete(project.custom_id, project.name)} className="w-10 h-10 inline-flex items-center justify-center text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors" title="Видалити">
                                                         <FaTrash size={14}/>
                                                     </button>
                                                 )}
@@ -616,7 +571,7 @@ export default function PartnershipPage() {
                                             
                                             <button 
                                                 onClick={() => handleDetailsClick(project)} 
-                                                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 hover:border-teal-300 hover:bg-teal-50 text-teal-700 rounded-lg text-xs font-bold transition-all shadow-sm"
+                                                className="inline-flex items-center gap-1.5 h-10 px-3 text-indigo-600 hover:underline underline-offset-[3px] text-[13px] font-medium"
                                             >
                                                 Відкрити картку <FaChevronRight size={10}/>
                                             </button>
@@ -635,7 +590,7 @@ export default function PartnershipPage() {
                 {/* FORM MODAL */}
                 <AnimatePresence>
                     {showProjectForm && (
-                        <motion.div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={handleCloseForm}>
+                        <motion.div className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] flex items-center justify-center p-4 z-50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={handleCloseForm}>
                             <motion.div className="bg-white rounded-2xl p-4 sm:p-8 w-full max-w-lg md:max-w-4xl shadow-2xl my-8 max-h-[90vh] flex flex-col" initial={{ scale: 0.95, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0, y: 20 }} onClick={(e) => e.stopPropagation()}>
                                 <div className="flex items-center gap-3 mb-6">
                                     <div className="w-10 h-10 bg-teal-100 text-teal-600 rounded-xl flex items-center justify-center"><FaHandshake size={20}/></div>
@@ -647,7 +602,7 @@ export default function PartnershipPage() {
                                     {/* БЛОК ПАРТНЕРА */}
                                     <div className="md:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-5 relative">
                                         <div className="absolute top-0 left-0 w-1 h-full bg-teal-500 rounded-l-xl"></div>
-                                        <h4 className="text-sm font-bold text-slate-800 mb-4 uppercase tracking-wider flex items-center gap-2"><FaBuilding className="text-teal-500"/> Інформація про партнера</h4>
+                                        <h4 className="text-[16px] font-bold tracking-[-0.015em] text-slate-800 mb-4 r flex items-center gap-2"><FaBuilding className="text-teal-500"/> Інформація про партнера</h4>
                                         
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <div className="relative">
@@ -693,7 +648,7 @@ export default function PartnershipPage() {
 
                                         {showInlineClientForm && !editingProject && (
                                             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} className="mt-4 bg-white border border-teal-100 rounded-xl p-4 overflow-hidden shadow-inner">
-                                                <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
+                                                <div className="flex items-center justify-between mb-3 border-b border-slate-200/80 pb-2">
                                                     <div className="text-sm font-bold text-teal-800">Нова компанія-партнер</div>
                                                     <button type="button" onClick={() => setShowInlineClientForm(false)} className="text-slate-400 hover:text-slate-600"><FaTimes /></button>
                                                 </div>
@@ -711,6 +666,12 @@ export default function PartnershipPage() {
                                                         <input type="tel" value={inlineClient.phone} onChange={(e) => setInlineClient(prev => ({ ...prev, phone: e.target.value }))} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-slate-50" />
                                                     </div>
                                                 </div>
+                                                <PhoneTaken owners={phoneOwners} className="mt-3" onPick={(c) => {
+                                                    handleInputChange('client_id', c.custom_id);
+                                                    setClientSearch(`${c.company_name || c.name} (ID: ${c.custom_id})`);
+                                                    setShowInlineClientForm(false);
+                                                    setInlineClient({ name: '', company_name: '', phone: '' });
+                                                }} />
                                             </motion.div>
                                         )}
                                     </div>

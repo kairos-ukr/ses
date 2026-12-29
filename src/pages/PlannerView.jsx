@@ -1,22 +1,27 @@
 // =====================================================================
-//  K-CORE · «Мій день» — особистий планер на сторінці «Задачі»
+//  K-CORE · «Задачі та етапи» → «Мої справи»
 //
-//  • Особисті нагадування: що зробити, на який день, о котрій нагадати.
-//    Бачить лише автор і ті, з ким він поділився. У вибраний час бот
-//    надсилає нагадування особисто + у дзвіночок CRM.
-//  • Мої доручення — командні задачі, доручені мені, в тому ж списку.
-//  • «Можна взяти собі» — вільні доручення без виконавця: одна кнопка.
-//  Усе оновлюється наживо: поділились зі мною — з'являється одразу.
+//  Усе, що чекає на мене, на одному екрані:
+//   • справи за днями — мої нагадування (бачу я й ті, кому показав; у
+//     вибраний час нагадує бот) і доручення мені;
+//   • кроки об'єктів, де я відповідаю, — закриваються тут же;
+//   • збоку — угоди без руху, вільні доручення, зроблене сьогодні.
+//  Одне поле вгорі: справа собі або доручення комусь.
+//  Усе оновлюється наживо.
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    FaPlus, FaBell, FaUserFriends, FaTrash, FaCheck, FaHandPaper, FaLink, FaTimes, FaUndo, FaPen,
-} from 'react-icons/fa';
+    FaPlus, FaBell, FaUserFriends, FaTrash, FaCheck, FaChevronDown, FaHardHat, FaTimes, FaUndo, FaPen, FaUserTie,
+} from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Btn, Chip, Skeleton, Linkify, useToast, useIsTouch, humanError } from '../ui';
+import { Dots, T, Btn, Chip, Picker, Segmented, Skeleton, Linkify, useToast, useIsTouch, humanError } from '../ui';
+import { fetchAll } from '../utils/fetchAll';
+import { loadOpenSteps } from '../utils/stepsData';
 import DealReviewCard from './DealReviewCard';
+import StepList from './tasks/StepList';
+import { objectOptionsOf } from './tasks/taskParts';
 
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -40,7 +45,7 @@ const toRemindAt = (date, time) => (date && time ? new Date(`${date}T${time}:00`
 const growArea = (el) => { if (!el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; };
 
 export default function PlannerView({ onOpenTask }) {
-    const { employee: me, can } = useAuth();
+    const { employee: me, user, can } = useAuth();
     const isOffice = can('objects');   // «Мої угоди на перегляд» — тим, кому відкриті об'єкти
     const toast = useToast();
     const isTouch = useIsTouch();   // на телефоні Enter — новий рядок, додає кнопка
@@ -58,10 +63,29 @@ export default function PlannerView({ onOpenTask }) {
     const [time, setTime] = useState('');
     const [share, setShare] = useState([]);
     const [showShare, setShowShare] = useState(false);
+    const [mode, setMode] = useState('me');       // собі або доручити
+    const [toWhom, setToWhom] = useState('');
+    const [objectId, setObjectId] = useState('');
+    const [objects, setObjects] = useState([]);
+    const [adding, setAdding] = useState(false);
     const inputRef = useRef(null);
 
+    // Кроки об'єктів, де я відповідаю
+    const [steps, setSteps] = useState(null);
+    const [showPassed, setShowPassed] = useState(false);
+    const loadSteps = useCallback(async () => {
+        if (!me?.custom_id) { setSteps([]); return; }
+        try { setSteps(await loadOpenSteps(me.custom_id)); } catch (e) { toast(humanError(e), 'error'); setSteps(x => x || []); }
+    }, [me?.custom_id, toast]);
+    useEffect(() => { loadSteps(); }, [loadSteps]);
+    useEffect(() => {
+        if (mode !== 'other' || objects.length) return;
+        fetchAll(() => supabase.from('installations').select('id, custom_id, name, status, client:clients(name, populated_place)').order('custom_id', { ascending: false }))
+            .then(setObjects).catch(() => { /* об'єкт не обов'язковий */ });
+    }, [mode, objects.length]);
+
     const load = useCallback(async () => {
-        if (!me?.id) return;
+        if (!me?.id) { setLoading(false); return; }
         try {
             const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
             const [mine, done, assigned, free, emps] = await Promise.all([
@@ -99,14 +123,18 @@ export default function PlannerView({ onOpenTask }) {
     // Наживо: поділились нагадуванням, хтось узяв вільну задачу
     const loadRef = useRef(load);
     useEffect(() => { loadRef.current = load; }, [load]);
+    const stepsRef = useRef(loadSteps);
+    useEffect(() => { stepsRef.current = loadSteps; }, [loadSteps]);
     useEffect(() => {
-        let t;
+        let t, ts;
         const bump = () => { clearTimeout(t); t = setTimeout(() => loadRef.current(), 400); };
+        const bumpSteps = () => { clearTimeout(ts); ts = setTimeout(() => stepsRef.current(), 700); };
         const ch = supabase.channel('kcore-planner')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'personal_reminders' }, bump)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'microtasks' }, bump)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'workflow_events' }, bumpSteps)
             .subscribe();
-        return () => { clearTimeout(t); supabase.removeChannel(ch); };
+        return () => { clearTimeout(t); clearTimeout(ts); supabase.removeChannel(ch); };
     }, []);
 
     // Щохвилини перемальовуємо — щоб «час!» з'являвся вчасно
@@ -120,14 +148,18 @@ export default function PlannerView({ onOpenTask }) {
     const add = async (e) => {
         e?.preventDefault();
         const t = text.trim();
-        if (!t || !me?.id) return;
-        const row = { owner_id: me.id, text: t, plan_date: date || null, remind_at: toRemindAt(date, time), shared_with: share };
-        setText('');
-        if (inputRef.current) inputRef.current.style.height = '';
-        const { error } = await supabase.from('personal_reminders').insert(row);
-        if (error) { toast(humanError(error), 'error'); setText(t); return; }
-        setTime(''); setShare([]); setShowShare(false);
-        inputRef.current?.focus();
+        if (!t || adding) return;
+        const other = mode === 'other';
+        if (!other && !me?.id) return;
+        setAdding(true);
+        const { error } = other
+            ? await supabase.from('microtasks').insert({ task_text: t, due_date: date || null, assigned_to: toWhom || null, installation_id: objectId || null, status: 'нове', creator_email: user?.email })
+            : await supabase.from('personal_reminders').insert({ owner_id: me.id, text: t, plan_date: date || null, remind_at: toRemindAt(date, time), shared_with: share });
+        setAdding(false);
+        if (error) { toast(humanError(error), 'error'); return; }
+        if (other) toast(toWhom ? `Доручено: ${people.find(p => p.custom_id === toWhom)?.name || 'колезі'}` : 'Доручення додано, його може взяти будь-хто');
+        setText(''); setTime(''); setShare([]); setShowShare(false); setObjectId('');
+        if (inputRef.current) { inputRef.current.style.height = ''; inputRef.current.focus(); }
         load();
     };
 
@@ -150,7 +182,7 @@ export default function PlannerView({ onOpenTask }) {
         if (!me?.custom_id) return;
         const { error } = await supabase.from('microtasks').update({ assigned_to: me.custom_id, status: 'в процесі' }).eq('custom_id', task.custom_id);
         if (error) { toast(humanError(error), 'error'); return; }
-        toast('Задачу взято — вона у вашому дні', 'success');
+        toast('Доручення тепер на вас');
         load();
     };
     const finishTask = async (task) => {
@@ -193,136 +225,149 @@ export default function PlannerView({ onOpenTask }) {
 
     if (loading) return <div className={T.card}><Skeleton rows={8} /></div>;
 
+    const nowSteps = (steps || []).filter(x => !x.passed);
+    const passedSteps = (steps || []).filter(x => x.passed);
+    const stepPeople = people.map(p => ({ id: p.custom_id, label: p.name }));
+    const afterStep = () => loadSteps();
+    const pill = (on) => `min-h-[36px] px-3 rounded-lg border text-[13px] font-semibold transition-colors ${on ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`;
+    const small = 'h-9 px-2 rounded-lg border border-slate-300 text-[13px] text-slate-700 bg-white';
+
     return (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
-            <div className="space-y-3 min-w-0">
-                {/* Швидко додати */}
-                <form onSubmit={add} className={`${T.card} p-3 space-y-2.5`}>
+            <div className="space-y-4 min-w-0">
+                <form onSubmit={add} className={`${T.card} p-3 sm:p-4 space-y-3`}>
                     {/* Поле росте разом з текстом; Enter — додати, Shift+Enter — новий рядок */}
-                    <textarea ref={inputRef} value={text} rows={3}
+                    <textarea ref={inputRef} value={text} rows={1} aria-label="Нова справа"
                         onChange={e => { setText(e.target.value); growArea(e.target); }}
                         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !isTouch && !e.nativeEvent.isComposing) add(e); }}
-                        placeholder="Що треба зробити? Наприклад: передзвонити клієнту по КП. Посилання теж можна вставити"
-                        className={`${T.input} h-auto min-h-[84px] max-h-[320px] py-2.5 resize-none text-[14px] leading-relaxed`} />
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {quickDates.map(q => (
-                            <button key={q.l} type="button" onClick={() => setDate(q.v)}
-                                className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-semibold ${date === q.v ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
-                                {q.l}
-                            </button>
-                        ))}
-                        <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Інший день"
-                            className="h-8 px-2 rounded-lg border border-slate-200 text-[12.5px] text-slate-600 bg-white" />
-                        <span className="inline-flex items-center gap-1.5 ml-1">
-                            <FaBell size={11} className={time ? 'text-amber-500' : 'text-slate-400'} />
-                            <input type="time" value={time} onChange={e => setTime(e.target.value)} disabled={!date} aria-label="Коли нагадати"
-                                className="h-8 px-2 rounded-lg border border-slate-200 text-[12.5px] text-slate-600 bg-white disabled:opacity-40" />
-                        </span>
-                        <button type="button" onClick={() => setShowShare(v => !v)}
-                            className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-semibold inline-flex items-center gap-1.5 ${share.length ? 'bg-sky-50 border-sky-200 text-sky-800' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
-                            <FaUserFriends size={11} /> {share.length ? `Поділитися: ${share.length}` : 'Тільки я'}
-                        </button>
-                        <Btn type="submit" variant="accent" icon={FaPlus} disabled={!text.trim()} className="ml-auto">Додати</Btn>
-                    </div>
-                    {showShare && (
-                        <SharePicker people={people.filter(p => p.id !== me?.id)} value={share} onChange={setShare} />
+                        placeholder={mode === 'other' ? 'Що доручити?' : 'Що треба зробити?'}
+                        className={`${T.input} h-auto min-h-[44px] max-h-[320px] py-2.5 resize-none text-[14px] leading-relaxed`} />
+                    {mode === 'other' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <Picker options={stepPeople} value={toWhom} onChange={setToWhom} placeholder="Кому" searchPlaceholder="Пошук людини…" icon={FaUserTie} />
+                            <Picker options={objectOptionsOf(objects)} value={objectId} onChange={setObjectId} placeholder="Об'єкт, якщо треба" searchPlaceholder="Номер, назва, місто…" icon={FaHardHat} />
+                        </div>
                     )}
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can('tasks', 'add') && <Segmented value={mode} onChange={setMode} options={[{ value: 'me', label: 'Собі' }, { value: 'other', label: 'Доручити' }]} />}
+                        {quickDates.map(q => <button key={q.l} type="button" aria-pressed={date === q.v} onClick={() => setDate(q.v)} className={pill(date === q.v)}>{q.l}</button>)}
+                        <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Інший день" className={small} />
+                        {mode === 'me' && <>
+                            <label className="inline-flex items-center gap-1.5 text-[13px] text-slate-700">
+                                <FaBell size={11} className={time ? 'text-amber-500' : 'text-slate-400'} /> <span>нагадати о</span>
+                                <input type="time" value={time} onChange={e => setTime(e.target.value)} disabled={!date} className={`${small} disabled:opacity-40`} />
+                            </label>
+                            <Btn size="sm" variant={share.length ? 'soft' : 'ghost'} icon={FaUserFriends} onClick={() => setShowShare(v => !v)} aria-expanded={showShare}>{share.length ? `Бачать ще: ${share.length}` : 'Показати комусь'}</Btn>
+                        </>}
+                        <Btn type="submit" variant="accent" icon={FaPlus} disabled={!text.trim() || adding} className="ml-auto">{mode === 'other' ? 'Доручити' : 'Додати'}</Btn>
+                    </div>
+                    {mode === 'me' && showShare && <SharePicker people={people.filter(p => p.id !== me?.id)} value={share} onChange={setShare} />}
                 </form>
 
-                {/* Розклад */}
-                {SECTIONS.map(s => {
-                    const list = groups[s.key];
-                    if (!list.length && s.key !== 'today') return null;
-                    return (
-                        <div key={s.key} className={T.card}>
-                            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                                <h3 className={`text-[14px] font-bold ${s.tone}`}>{s.label}</h3>
-                                <span className="text-[12px] text-slate-400 tabular-nums">{list.length}</span>
-                            </div>
-                            {list.length === 0 ? (
-                                <p className="px-4 py-5 text-[13px] text-slate-400 text-center">На сьогодні нічого — додайте нагадування вище</p>
-                            ) : (
-                                <ul className="divide-y divide-slate-100">
-                                    {list.map(entry => (entry.kind === 'rem' ? (
-                                        <ReminderRow key={`r${entry.r.id}`} r={entry.r} me={me} nameOf={nameOf}
-                                            editing={editing === entry.r.id} onEdit={() => setEditing(entry.r.id)} onCloseEdit={() => setEditing(null)}
-                                            people={people} onComplete={complete} onRemove={remove} onPatch={patch} />
-                                    ) : (
-                                        <li key={`t${entry.t.custom_id}`} className="px-4 py-2.5 flex items-start gap-3">
-                                            <button type="button" onClick={() => finishTask(entry.t)} aria-label="Виконано"
-                                                className="mt-0.5 w-6 h-6 rounded-full border-2 border-indigo-300 hover:bg-indigo-50 flex items-center justify-center text-indigo-500 flex-shrink-0">
-                                                <FaCheck size={9} className="opacity-0 hover:opacity-100" />
-                                            </button>
-                                            <div role="button" tabIndex={0} onClick={() => onOpenTask?.(entry.t)}
-                                                onKeyDown={e => { if (e.key === 'Enter') onOpenTask?.(entry.t); }}
-                                                className="min-w-0 flex-1 text-left cursor-pointer">
-                                                <div className="text-[13.5px] font-semibold text-slate-800 leading-snug break-words whitespace-pre-wrap"><Linkify>{entry.t.task_text}</Linkify></div>
-                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-slate-500">
-                                                    <Chip tone="accent">Доручення #{entry.t.custom_id}</Chip>
-                                                    {creatorName(entry.t.creator_email) && <span>від {creatorName(entry.t.creator_email)}</span>}
-                                                    {entry.t.due_date && <span>до {dayLabel(entry.t.due_date)}</span>}
-                                                    {entry.t.installations && <span className="inline-flex items-center gap-1"><FaLink size={9} /> {entry.t.installations.name}</span>}
+                {/* Справи за днями: одна картка, дні — підзаголовками */}
+                <section className={`${T.card} overflow-hidden`}>
+                    {SECTIONS.map(s => {
+                        const list = groups[s.key];
+                        if (!list.length && s.key !== 'today') return null;
+                        return (
+                            <div key={s.key} className="border-b border-slate-200/80 last:border-0">
+                                <h2 className={`px-4 sm:px-5 pt-3.5 pb-1 text-[14px] font-bold ${s.tone}`}>{s.label} {list.length > 0 && <span className="font-semibold text-slate-500 tabular-nums">{list.length}</span>}</h2>
+                                {list.length === 0 ? <p className="px-4 sm:px-5 pb-4 text-[13.5px] text-slate-600">Нічого не заплановано</p> : (
+                                    <ul className="divide-y divide-slate-200/70">
+                                        {list.map(entry => (entry.kind === 'rem' ? (
+                                            <ReminderRow key={`r${entry.r.id}`} r={entry.r} me={me} nameOf={nameOf}
+                                                editing={editing === entry.r.id} onEdit={() => setEditing(entry.r.id)} onCloseEdit={() => setEditing(null)}
+                                                people={people} onComplete={complete} onRemove={remove} onPatch={patch} />
+                                        ) : (
+                                            <li key={`t${entry.t.custom_id}`} className="px-4 sm:px-5 py-2.5 flex items-start gap-3">
+                                                <DoneButton onClick={() => finishTask(entry.t)} />
+                                                <div role="button" tabIndex={0} onClick={() => onOpenTask?.(entry.t)}
+                                                    onKeyDown={e => { if (e.key === 'Enter') onOpenTask?.(entry.t); }}
+                                                    className="min-w-0 flex-1 text-left cursor-pointer">
+                                                    <div className="text-[14.5px] font-semibold text-slate-900 leading-snug break-words whitespace-pre-wrap"><Linkify>{entry.t.task_text}</Linkify></div>
+                                                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
+                                                        <Chip tone="accent">{creatorName(entry.t.creator_email) ? `доручення від ${creatorName(entry.t.creator_email)}` : 'доручення'}</Chip>
+                                                        {entry.t.due_date && s.key !== 'today' && <span>до {dayLabel(entry.t.due_date)}</span>}
+                                                        {entry.t.installations && <span className="break-words">{entry.t.installations.name}</span>}
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        </li>
-                                    )))}
-                                </ul>
-                            )}
-                        </div>
-                    );
-                })}
+                                            </li>
+                                        )))}
+                                    </ul>
+                                )}
+                            </div>
+                        );
+                    })}
+                </section>
+
+                {/* Кроки об'єктів */}
+                <section className={`${T.card} overflow-hidden`}>
+                    <h2 className="px-4 sm:px-5 pt-3.5 pb-1 text-[16px] font-bold tracking-[-0.015em] text-slate-900">Кроки об'єктів, де ви відповідаєте {nowSteps.length > 0 && <span className="font-semibold text-slate-500 tabular-nums">{nowSteps.length}</span>}</h2>
+                    {steps === null ? <Skeleton rows={3} /> : nowSteps.length === 0 ? <p className="px-4 sm:px-5 pb-4 text-[13.5px] text-slate-600">Відкритих кроків немає</p>
+                        : <StepList steps={nowSteps} people={stepPeople} onDone={afterStep} />}
+                    {passedSteps.length > 0 && (
+                        <>
+                            <button type="button" onClick={() => setShowPassed(v => !v)} aria-expanded={showPassed}
+                                className="w-full min-h-[44px] px-4 sm:px-5 border-t border-slate-200/80 flex items-center justify-between gap-3 text-left text-[13px] font-semibold text-slate-600 hover:bg-slate-50">
+                                <span>Об'єкт пішов далі, а крок не відмічено · {passedSteps.length}</span>
+                                <FaChevronDown size={10} className={`text-slate-400 transition-transform ${showPassed ? 'rotate-180' : ''}`} />
+                            </button>
+                            {showPassed && <StepList steps={passedSteps} people={stepPeople} onDone={afterStep} />}
+                        </>
+                    )}
+                </section>
             </div>
 
-            {/* Права колонка: можна взяти, готово сьогодні */}
-            <aside className="space-y-3">
+            {/* Збоку: угоди без руху, вільні доручення, зроблене сьогодні */}
+            <aside className="space-y-4">
                 {isOffice && <DealReviewCard />}
-                <div className={T.card}>
-                    <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                        <h3 className="text-[14px] font-bold text-slate-900 inline-flex items-center gap-2"><FaHandPaper size={12} className="text-amber-500" /> Можна взяти собі</h3>
-                        <span className="text-[12px] text-slate-400 tabular-nums">{freeTasks.length}</span>
-                    </div>
-                    {freeTasks.length === 0 ? (
-                        <p className="px-4 py-5 text-[13px] text-slate-400 text-center">Вільних доручень немає</p>
-                    ) : (
-                        <ul className="divide-y divide-slate-100">
+                {freeTasks.length > 0 && (
+                    <section className={`${T.card} overflow-hidden`}>
+                        <h2 className="px-4 pt-3.5 pb-1 text-[16px] font-bold tracking-[-0.015em] text-slate-900">Можна взяти собі <span className="font-semibold text-slate-500 tabular-nums">{freeTasks.length}</span></h2>
+                        <ul className="divide-y divide-slate-200/70">
                             {freeTasks.map(t => (
                                 <li key={t.custom_id} className="px-4 py-2.5">
-                                    <div className="text-[13px] font-semibold text-slate-800 leading-snug break-words whitespace-pre-wrap"><Linkify>{t.task_text}</Linkify></div>
+                                    <div className="text-[13.5px] font-semibold text-slate-900 leading-snug break-words whitespace-pre-wrap"><Linkify>{t.task_text}</Linkify></div>
                                     <div className="mt-1 flex items-center gap-2">
-                                        <span className="text-[11.5px] text-slate-500 flex-1 min-w-0">
-                                            {[creatorName(t.creator_email) && `від ${creatorName(t.creator_email)}`, t.due_date && `до ${dayLabel(t.due_date)}`, t.installations?.name].filter(Boolean).join(' · ')}
+                                        <span className="text-[12.5px] text-slate-600 flex-1 min-w-0 break-words">
+                                            <Dots items={[creatorName(t.creator_email) && `від ${creatorName(t.creator_email)}`, t.due_date && `до ${dayLabel(t.due_date)}`, t.installations?.name]} />
                                         </span>
-                                        {me?.custom_id && <Btn size="sm" variant="softWarn" onClick={() => takeTask(t)}>Взяти</Btn>}
+                                        {me?.custom_id && <Btn size="sm" onClick={() => takeTask(t)}>Взяти</Btn>}
                                     </div>
                                 </li>
                             ))}
                         </ul>
-                    )}
-                </div>
-
+                    </section>
+                )}
                 {doneToday.length > 0 && (
-                    <div className={T.card}>
-                        <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                            <h3 className="text-[14px] font-bold text-emerald-700 inline-flex items-center gap-2"><FaCheck size={11} /> Готово сьогодні</h3>
-                            <span className="text-[12px] text-slate-400 tabular-nums">{doneToday.length}</span>
-                        </div>
-                        <ul className="divide-y divide-slate-100">
+                    <section className={`${T.card} overflow-hidden`}>
+                        <h2 className="px-4 pt-3.5 pb-1 text-[16px] font-bold tracking-[-0.015em] text-slate-900">Зроблено сьогодні <span className="font-semibold text-slate-500 tabular-nums">{doneToday.length}</span></h2>
+                        <ul className="divide-y divide-slate-200/70">
                             {doneToday.map(r => (
                                 <li key={r.id} className="px-4 py-2 flex items-center gap-2">
-                                    <span className="text-[13px] text-slate-400 line-through flex-1 min-w-0 break-words"><Linkify>{r.text}</Linkify></span>
+                                    <span className="text-[13.5px] text-slate-600 flex-1 min-w-0 break-words"><Linkify>{r.text}</Linkify></span>
                                     {r.owner_id === me?.id && (
-                                        <button type="button" onClick={() => reopen(r)} aria-label="Повернути" title="Повернути в план"
-                                            className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-slate-50"><FaUndo size={10} /></button>
+                                        <button type="button" onClick={() => reopen(r)} aria-label="Повернути" title="Повернути"
+                                            className="w-9 h-9 rounded-md flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-slate-50"><FaUndo size={11} /></button>
                                     )}
                                 </li>
                             ))}
                         </ul>
-                    </div>
+                    </section>
                 )}
             </aside>
         </div>
     );
 }
+
+/** Кружечок «виконано»: сам невеликий, а влучити легко й пальцем */
+const DoneButton = ({ onClick }) => (
+    <button type="button" onClick={onClick} aria-label="Виконано" title="Виконано" className="group -m-2 p-2 flex-shrink-0">
+        <span className="w-7 h-7 rounded-full border-2 border-slate-300 group-hover:border-emerald-500 group-hover:bg-emerald-50 flex items-center justify-center">
+            <FaCheck size={10} className="text-emerald-600 opacity-0 group-hover:opacity-100" />
+        </span>
+    </button>
+);
 
 /* ---------------------------------------------------------------------
  *  Рядок нагадування; редагування — тут же, без окремого вікна
@@ -347,19 +392,16 @@ function ReminderRow({ r, me, nameOf, editing, onEdit, onCloseEdit, people, onCo
     };
 
     return (
-        <li className={`px-4 py-2.5 ${due ? 'bg-amber-50/60' : ''}`}>
+        <li className={`px-4 sm:px-5 py-2.5 ${due ? 'bg-amber-50/60' : ''}`}>
             <div className="flex items-start gap-3">
-                <button type="button" onClick={() => onComplete(r)} aria-label="Виконано"
-                    className="group mt-0.5 w-6 h-6 rounded-full border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 flex items-center justify-center flex-shrink-0">
-                    <FaCheck size={9} className="text-emerald-600 opacity-0 group-hover:opacity-100" />
-                </button>
+                <DoneButton onClick={() => onComplete(r)} />
                 <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-semibold text-slate-800 leading-snug break-words whitespace-pre-wrap"><Linkify>{r.text}</Linkify></div>
+                    <div className="text-[14.5px] font-semibold text-slate-900 leading-snug break-words whitespace-pre-wrap"><Linkify>{r.text}</Linkify></div>
                     {r.note && <div className="text-[12.5px] text-slate-500 whitespace-pre-wrap break-words"><Linkify>{r.note}</Linkify></div>}
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px]">
                         {r.remind_at && (
                             <span className={`inline-flex items-center gap-1 h-5 px-1.5 rounded font-semibold ${due ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>
-                                <FaBell size={9} /> {due ? 'час!' : ''} {timeOf(r.remind_at)}{r.plan_date && r.plan_date !== ymd(new Date()) ? ` · ${dayLabel(r.plan_date)}` : ''}
+                                <FaBell size={10} className="flex-shrink-0" /> {due ? 'час! ' : ''}{timeOf(r.remind_at)}{r.plan_date && r.plan_date !== ymd(new Date()) ? `, ${dayLabel(r.plan_date).toLowerCase()}` : ''}
                             </span>
                         )}
                         {!mine && <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded bg-sky-50 text-sky-800 font-semibold"><FaUserFriends size={9} /> від {nameOf(r.owner_id)}</span>}
@@ -411,7 +453,7 @@ export function SharePicker({ people, value, onChange }) {
             <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                 {list.map(p => (
                     <button key={p.id} type="button" onClick={() => toggle(p.id)}
-                        className={`h-7 px-2.5 rounded-full border text-[12px] font-semibold ${value.includes(p.id) ? 'bg-sky-600 border-sky-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                        className={`h-7 px-2.5 rounded-full border text-[12px] font-semibold ${value.includes(p.id) ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
                         {p.name}
                     </button>
                 ))}

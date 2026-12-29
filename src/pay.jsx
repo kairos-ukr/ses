@@ -11,13 +11,14 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FaPlus, FaCreditCard, FaQuestionCircle, FaCommentDots, FaChevronDown, FaTrash, FaExternalLinkAlt } from 'react-icons/fa';
+import { FaPlus, FaQuestionCircle, FaCommentDots, FaChevronDown, FaTrash, FaExternalLinkAlt, FaWallet } from './ui/icons';
 
 import { supabase } from './supabaseClient';
 import Layout from './Layout';
+import useNewParam from './ui/useNewParam';
 import { useAuth } from './AuthProvider';
-import { T, Btn, SearchInput, Skeleton, Pagination, Linkify, useToast, humanError } from './ui';
-import { PAYMENT_CURRENCIES as CURRENCIES, DEFAULT_CURRENCY, formatMoney } from './domain/objects';
+import { Dots, T, pill, tab as tabCls, Btn, SearchInput, Skeleton, Pagination, Linkify, useToast, humanError } from './ui';
+import { PAYMENT_CURRENCIES as CURRENCIES, DEFAULT_CURRENCY, formatMoney, isManager } from './domain/objects';
 import { hasPaymentSchedule } from './utils/features';
 import ReceivablesPanel from './pages/ReceivablesPanel';
 import PaymentForm, { methodLabel } from './pages/PaymentForm';
@@ -53,7 +54,7 @@ function PaymentDetails({ p, onDelete }) {
     const converted = payCur(p) !== objCur && p.amount_object != null;
     const debt = Math.max(0, (Number(inst?.total_cost) || 0) - (Number(inst?.paid_amount) || 0));
     return (
-        <div className="px-4 pb-3.5 pt-1 bg-slate-50/70 border-t border-slate-100 space-y-2.5 text-[13px]">
+        <div className="px-4 pb-3.5 pt-1 bg-slate-50/70 border-t border-slate-200/80 space-y-2.5 text-[13px]">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
                 {converted && <><dt className="text-slate-500">Зараховано в угоду</dt><dd className="font-semibold text-slate-800 tabular-nums">{formatMoney(p.amount_object, objCur)}</dd></>}
                 <dt className="text-slate-500">Курс</dt><dd className="font-semibold text-slate-800 tabular-nums">{p.exchange_rate ? `1 $ = ${Number(p.exchange_rate)} ₴` : 'не вказано'}</dd>
@@ -86,7 +87,8 @@ function PaymentDetails({ p, onDelete }) {
     );
 }
 
-function Payments({ employeeId }) {
+/** scopeEmp — лише об'єкти цього менеджера (custom_id); null — усі надходження */
+function Payments({ employeeId, scopeEmp = null }) {
     const toast = useToast();
     const { can } = useAuth();   // Доступи → «Платежі й борги»: додавати, видаляти
     const [periodKey, setPeriodKey] = useState('m1');
@@ -100,6 +102,7 @@ function Payments({ employeeId }) {
     const [objects, setObjects] = useState([]);
     const [clients, setClients] = useState([]);
     const [adding, setAdding] = useState(false);
+    useNewParam(() => setAdding(true), { allowed: can('payments', 'add') });
     const [open, setOpen] = useState(null);
     const listTop = useRef(null);
 
@@ -112,7 +115,7 @@ function Payments({ employeeId }) {
     }, []);
 
     useEffect(() => { const t = setTimeout(() => setQ(search.trim().toLowerCase().replace(/^сес-?/, '')), 300); return () => clearTimeout(t); }, [search]);
-    useEffect(() => { setPage(1); }, [q, range]);
+    useEffect(() => { setPage(1); }, [q, range, scopeEmp]);
 
     // Пошук: об'єкти й клієнти, що підходять, → платежі по них
     const ids = useMemo(() => {
@@ -128,6 +131,7 @@ function Payments({ employeeId }) {
         if (ids && !ids.objects.length && !ids.clients.length) { setRows([]); setTotal(0); setSums({}); return; }
         const filter = (query) => {
             let x = query;
+            if (scopeEmp != null) x = x.eq('installation.responsible_emp_id', scopeEmp);
             if (range.from) x = x.gte('paid_at', range.from);
             if (range.to) x = x.lte('paid_at', range.to);
             if (ids) {
@@ -139,11 +143,13 @@ function Payments({ employeeId }) {
             return x;
         };
         const from = (page - 1) * PAGE;
+        // Лише один менеджер — платежі без об'єкта чи з чужим об'єктом база не віддає (!inner)
+        const only = (s) => (scopeEmp != null ? s.replace('installation:installations(', 'installation:installations!inner(') : s);
         const [list, money] = await Promise.all([
-            filter(supabase.from('payment_history').select(SELECT, { count: 'exact' }))
+            filter(supabase.from('payment_history').select(only(SELECT), { count: 'exact' }))
                 .order('paid_at', { ascending: false }).order('id', { ascending: false })
                 .range(from, from + PAGE - 1),
-            filter(supabase.from('payment_history').select('amount, currency, installation:installations(currency)')),
+            filter(supabase.from('payment_history').select(only('amount, currency, installation:installations(currency)'))),
         ]);
         if (list.error) { toast(humanError(list.error), 'error'); setRows([]); return; }
         setRows(list.data || []);
@@ -151,7 +157,7 @@ function Payments({ employeeId }) {
         const by = {};
         (money.data || []).forEach(p => { const c = payCur(p); by[c] = (by[c] || 0) + (Number(p.amount) || 0); });
         setSums(by);
-    }, [ids, range, page, toast]);
+    }, [ids, range, page, scopeEmp, toast]);
 
     useEffect(() => { setRows(null); load(); }, [load]);
 
@@ -181,17 +187,17 @@ function Payments({ employeeId }) {
                 </div>
             ) : (
                 <button type="button" onClick={() => setAdding(true)}
-                    className="w-full h-12 px-4 rounded-xl border border-dashed border-emerald-300 bg-white text-left text-[14px] font-semibold text-emerald-700 hover:bg-emerald-50 inline-flex items-center gap-2.5">
-                    <FaPlus size={11} /> Новий платіж…
+                    className="w-full h-12 px-5 rounded-xl border border-dashed border-indigo-300 bg-white text-left text-[14px] font-semibold text-indigo-700 hover:bg-indigo-50/60 inline-flex items-center gap-2.5">
+                    <FaPlus size={12} /> Новий платіж…
                 </button>
             )}
 
             {/* Період, пошук, підсумок */}
-            <div className={`${T.card} p-3 space-y-2.5`}>
+            <div className={`${T.card} p-4 space-y-3`}>
                 <div className="flex flex-wrap items-center gap-1.5">
                     {PERIODS.map(p => (
                         <button key={p.k} type="button" onClick={() => pickPeriod(p)}
-                            className={`h-9 px-3 rounded-lg border text-[12.5px] font-semibold ${periodKey === p.k ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                            aria-pressed={periodKey === p.k} className={pill(periodKey === p.k)}>
                             {p.l}
                         </button>
                     ))}
@@ -205,7 +211,7 @@ function Payments({ employeeId }) {
                 </div>
                 <SearchInput value={search} onChange={setSearch} placeholder="Об'єкт: номер, назва, клієнт…" />
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-0.5">
-                    <span className="text-[13px] text-slate-500">Надійшло за період: <b className="text-[16px] text-emerald-700 tabular-nums">{totalsText(sums)}</b></span>
+                    <span className="text-[13px] text-slate-500">Надійшло за період: <b className="ml-1 text-[20px] font-bold tracking-[-0.02em] text-slate-900 tabular-nums">{totalsText(sums)}</b></span>
                     <span className="text-[13px] text-slate-500">Платежів: <b className="text-slate-800 tabular-nums">{total}</b></span>
                 </div>
             </div>
@@ -223,27 +229,27 @@ function Payments({ employeeId }) {
                     </div>
                 ) : (
                     <div className={`${T.card} overflow-hidden`}>
-                        <ul className="divide-y divide-slate-100">
+                        <ul className="divide-y divide-slate-200/70">
                             {rows.map(p => {
                                 const inst = p.installation;
                                 const isOpen = open === p.id;
                                 return (
                                     <li key={p.id}>
                                         <button type="button" onClick={() => setOpen(o => (o === p.id ? null : p.id))} aria-expanded={isOpen}
-                                            className={`w-full text-left px-4 py-3 flex items-start gap-3 ${isOpen ? 'bg-slate-50' : 'hover:bg-slate-50'}`}>
+                                            className={`w-full text-left px-4 sm:px-5 py-3.5 flex items-start gap-3 ${isOpen ? 'bg-[#fafbff]' : 'hover:bg-[#fafbff]'}`}>
+                                            <span aria-hidden="true" className="hidden sm:inline-flex w-9 h-9 rounded-[10px] bg-emerald-50 text-emerald-700 items-center justify-center flex-shrink-0"><FaWallet size={15} /></span>
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-baseline gap-x-2">
-                                                    <span className="text-[15px] font-bold text-emerald-700 tabular-nums">{formatMoney(Number(p.amount), payCur(p))}</span>
-                                                    <span className="text-[12.5px] text-slate-500 tabular-nums">{fmtDate(p.paid_at)}</span>
-                                                    {p.exchange_rate && <span className="text-[12px] text-slate-400 tabular-nums">· курс {Number(p.exchange_rate)}</span>}
+                                                    <span className="text-[15px] font-semibold text-slate-900 tabular-nums">{formatMoney(Number(p.amount), payCur(p))}</span>
+                                                    <span className="text-[12.5px] text-slate-500 tabular-nums"><Dots items={[fmtDate(p.paid_at), p.exchange_rate && `курс ${Number(p.exchange_rate)}`]} /></span>
                                                 </div>
                                                 <div className="text-[13px] text-slate-700 break-words">
                                                     {inst
-                                                        ? <><span className="font-mono text-[11px] text-slate-400 mr-1">СЕС-{inst.custom_id}</span>{inst.client?.company_name || inst.client?.name || inst.name}</>
-                                                        : <><span className="text-[11px] font-semibold text-indigo-600 mr-1">клієнт</span>{p.client?.company_name || p.client?.name || '—'}</>}
+                                                        ? <Dots items={[inst.client?.company_name || inst.client?.name || inst.name, <span className="text-[12.5px] text-slate-500 tabular-nums">СЕС-{inst.custom_id}</span>]} />
+                                                        : <Dots items={[p.client?.company_name || p.client?.name || '—', <span className="text-[12.5px] text-slate-500">без об'єкта</span>]} />}
                                                 </div>
                                                 {p.comment && !isOpen && (
-                                                    <div className="text-[12px] text-slate-500 break-words line-clamp-1"><FaCommentDots size={10} className="inline mr-1.5 -mt-0.5" />{p.comment}</div>
+                                                    <div className="text-[12.5px] text-slate-500 flex items-start gap-1.5"><FaCommentDots size={11} className="mt-[4px] flex-shrink-0" /><span className="min-w-0 break-words line-clamp-2">{p.comment}</span></div>
                                                 )}
                                             </div>
                                             <span className="hidden sm:inline text-[12px] text-slate-500 mt-1">{methodLabel(p.payment_method)}</span>
@@ -267,11 +273,20 @@ function Payments({ employeeId }) {
 }
 
 export default function PaymentsPage() {
-    const { can, loading: authLoading, employee } = useAuth();
+    const { can, loading: authLoading, employee, financeAll } = useAuth();
     const isOffice = can('payments');   // Доступи → «Платежі й борги»
     const [scheduleReady, setScheduleReady] = useState(false);
     useEffect(() => { hasPaymentSchedule().then(setScheduleReady); }, []);
     const [params, setParams] = useSearchParams();
+    // Уся компанія — лише тим, кому відкрито «усі» гроші; решта бачить свої об'єкти
+    const [managers, setManagers] = useState([]);
+    useEffect(() => {
+        if (!financeAll) return;
+        supabase.from('employees').select('custom_id, name, role, access_blocked_at').order('name').then(({ data }) => setManagers((data || []).filter(isManager)));
+    }, [financeAll]);
+    const who = financeAll ? Number(params.get('m')) || null : null;
+    const scopeEmp = financeAll ? who : can('money') ? employee?.custom_id ?? -1 : -1;
+    const setWho = (v) => setParams(prev => { const p = new URLSearchParams(prev); if (v) p.set('m', v); else p.delete('m'); return p; }, { replace: true });
     const tab = scheduleReady && params.get('tab') !== 'payments' ? 'debts' : 'payments';
 
     if (!authLoading && !isOffice) {
@@ -290,28 +305,34 @@ export default function PaymentsPage() {
 
     return (
         <Layout>
-            <div className="p-3 sm:p-6 space-y-3 max-w-[1100px] mx-auto pb-24 lg:pb-8">
+            <div className="p-3 sm:px-7 sm:py-6 space-y-4 max-w-[1300px] mx-auto pb-24 lg:pb-8">
                 <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight inline-flex items-center gap-2 mr-auto">
-                        <FaCreditCard className="text-emerald-600" size={20} /> Фінанси
+                    <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em] mr-auto">
+                        Платежі
                     </h1>
+                    {financeAll && managers.length > 0 && (
+                        <select value={who || ''} onChange={e => setWho(e.target.value)} aria-label="Чиї об'єкти" className={`${T.select} !w-auto max-w-full`}>
+                            <option value="">Уся компанія</option>
+                            {managers.map(m => <option key={m.custom_id} value={m.custom_id}>{m.name}</option>)}
+                        </select>
+                    )}
                     <UsdRateEditor compact />
                 </div>
 
                 {scheduleReady && (
-                    <nav className="flex gap-1 border-b border-slate-200">
+                    <nav className={T.tabs}>
                         {[{ k: 'debts', l: 'Борги' }, { k: 'payments', l: 'Надходження' }].map(t => (
                             <button key={t.k} type="button"
-                                onClick={() => setParams(t.k === 'debts' ? {} : { tab: t.k }, { replace: true })}
-                                className={`px-3 h-10 text-[14px] border-b-2 -mb-px transition-colors ${tab === t.k ? 'border-indigo-600 text-indigo-700 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'}`}>
+                                onClick={() => setParams(prev => { const p = new URLSearchParams(prev); if (t.k === 'debts') p.delete('tab'); else p.set('tab', t.k); return p; }, { replace: true })}
+                                className={tabCls(tab === t.k)}>
                                 {t.l}
                             </button>
                         ))}
                     </nav>
                 )}
 
-                {tab === 'debts' && <ReceivablesPanel />}
-                {tab === 'payments' && <Payments employeeId={employee?.id} />}
+                {tab === 'debts' && <ReceivablesPanel who={who} />}
+                {tab === 'payments' && <Payments employeeId={employee?.id} scopeEmp={scopeEmp} />}
             </div>
         </Layout>
     );

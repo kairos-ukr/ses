@@ -11,7 +11,7 @@
 // =====================================================================
 
 import React, { useMemo } from 'react';
-import { FaUndo } from 'react-icons/fa';
+import { FaUndo } from '../ui/icons';
 import { Tip } from '../ui';
 import { ACTIONS, SECTIONS, sameSection } from '../domain/access';
 
@@ -34,7 +34,7 @@ export const toggleAction = (sec, cur, action) => {
 };
 
 const chip = (on, tone = 'indigo') => `h-8 px-2.5 rounded-lg border text-[12px] font-semibold transition-colors whitespace-nowrap
-    ${on ? (tone === 'rose' ? 'bg-rose-600 border-rose-600 text-white' : 'bg-indigo-600 border-indigo-600 text-white')
+    ${on ? (tone === 'rose' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-indigo-50 border-indigo-200 text-indigo-700')
         : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'}`;
 
 /** sections — лише ці розділи (напр. ті, що діють у «Монтажі»); типово — усі */
@@ -43,7 +43,7 @@ export default function AccessMatrix({ value, base, onChange, readOnly = false, 
     const groups = useMemo(() => (sections ? groupsOf(sections) : GROUPS), [sections]);
 
     return (
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-200/70">
             {groups.map(g => (
                 <div key={g.name} className="py-1.5">
                     <div className="px-1 pt-1 pb-0.5 text-[11.5px] font-bold text-slate-400">{g.name}</div>
@@ -69,7 +69,7 @@ export default function AccessMatrix({ value, base, onChange, readOnly = false, 
                                         <span className="inline-flex ml-1 rounded-lg border border-slate-200 overflow-hidden">
                                             {[{ v: false, l: 'Свої' }, { v: true, l: 'Усі' }].map(o => (
                                                 <button key={o.l} type="button" disabled={readOnly} onClick={() => onChange(sec.key, { ...p, all: o.v })}
-                                                    className={`h-8 px-2.5 text-[12px] font-semibold ${!!p.all === o.v ? 'bg-slate-900 text-white' : 'bg-white text-slate-500'} disabled:cursor-default`}>
+                                                    className={`h-8 px-2.5 text-[12px] font-semibold ${!!p.all === o.v ? 'bg-indigo-50 text-indigo-700' : 'bg-white text-slate-500'} disabled:cursor-default`}>
                                                     {o.l}
                                                 </button>
                                             ))}

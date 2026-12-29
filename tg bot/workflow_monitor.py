@@ -33,8 +33,8 @@ STAGES_LABELS = {
     'commercial_proposal': '📑 КП',
     'proposal_main': '📑 Комерційна пропозиція',
     'advance_payment': '💸 Аванс',
-    'equipment': '🛒 Обладнання',
-    'equipment_main': '🛒 Закупівля обладнання',
+    'equipment': '🛒 Закупівля',
+    'equipment_main': '🛒 Закупівля',
     'complectation': '📦 Комплектація',
     'comp_materials': '📦 Комплектація матеріалів',
     'comp_protection': '⚡ Комплектація ел. захисту',
@@ -47,6 +47,7 @@ STAGES_LABELS = {
     'grid_connection': '⚡ Мережа',
     'grid_power': '⚡ Заведення потужності',
     'monitoring_setup': '🚀 Запуск',
+    'documents': '📁 Документи для клієнта',
     'mon_launch_station': '🚀 Запуск станції'
 }
 

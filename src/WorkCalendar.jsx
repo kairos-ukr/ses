@@ -1,5 +1,5 @@
 // =====================================================================
-//  K-CORE · «Працівники → Календар» — графік робіт
+//  K-CORE · «Планування → Графік» — графік робіт
 //
 //  Графік складають на день наперед, тому типово відкривається завтра.
 //  Зверху — тиждень смужкою: у кожному дні скільки завдань і людей і чи
@@ -14,11 +14,11 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FaArrowLeft, FaArrowRight, FaSearch, FaPaperPlane, FaPen, FaSuitcase } from 'react-icons/fa';
+import { FaArrowLeft, FaArrowRight, FaSearch, FaPaperPlane, FaPen, FaSuitcase } from './ui/icons';
 
 import { supabase } from './supabaseClient';
 import { useAuth } from './AuthProvider';
-import { Segmented, Chip } from './ui';
+import { Dots, T, Segmented, Chip } from './ui';
 import DayPlanner from './pages/DayPlanner';
 import { inSchedule } from './domain/access';
 
@@ -35,7 +35,8 @@ const nextWorkday = () => {
 
 const ABSENCE_LABEL = { OFF: 'Вихідний', VACATION: 'Відпустка', SICK_LEAVE: 'Лікарняний' };
 
-export default function WorkCalendar() {
+/** ready — готовність об'єктів (id → { r, o }), з «Планування» */
+export default function WorkCalendar({ ready = null }) {
     const { can, unrestricted, role, user, employee: me } = useAuth();
     // Доступи → «Графік робіт»: змінювати; минулі дні — адміністратор або «без обмежень»
     const canManage = can('schedule', 'edit');
@@ -166,20 +167,20 @@ export default function WorkCalendar() {
     const relLabel = (ds) => (ds === today ? 'сьогодні' : ds === shiftDay(today, 1) ? 'завтра' : null);
 
     return (
-        <div className="min-h-full bg-slate-100 pb-24">
+        <div className="min-h-full pb-24">
             {/* Шапка: тиждень, вигляд, хто зараз у календарі */}
-            <div className="bg-white border-b border-slate-200">
-                <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1">
+            <div>
+                <div className="max-w-[1500px] mx-auto px-3 sm:px-7 pt-4 pb-1 flex flex-wrap items-center gap-2.5">
+                    <div className="flex items-center gap-1.5">
                         <button type="button" onClick={() => setSelected(shiftDay(weekStart, -7))} aria-label="Попередній тиждень"
-                            className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600"><FaArrowLeft size={13} /></button>
+                            className="w-10 h-10 flex items-center justify-center rounded-lg border border-slate-300 bg-white hover:border-indigo-300 hover:text-indigo-700 text-slate-600"><FaArrowLeft size={13} /></button>
                         <input type="date" value={selected} onChange={e => e.target.value && setSelected(e.target.value)} aria-label="Обрати дату"
-                            className="h-9 px-2 rounded-lg border border-slate-200 text-[13px] font-semibold text-slate-800" />
+                            className="h-10 px-3 rounded-lg border border-slate-300 bg-white text-[13.5px] font-medium text-slate-800 tabular-nums" />
                         <button type="button" onClick={() => setSelected(shiftDay(weekStart, 7))} aria-label="Наступний тиждень"
-                            className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600"><FaArrowRight size={13} /></button>
+                            className="w-10 h-10 flex items-center justify-center rounded-lg border border-slate-300 bg-white hover:border-indigo-300 hover:text-indigo-700 text-slate-600"><FaArrowRight size={13} /></button>
                         {selected !== nextWorkday() && (
                             <button type="button" onClick={() => setSelected(nextWorkday())}
-                                className="h-9 px-3 rounded-lg border border-slate-200 text-[12.5px] font-semibold text-slate-600 hover:bg-slate-50 ml-1">Завтра</button>
+                                className="h-10 px-3 rounded-lg border border-slate-300 bg-white text-[13px] font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700">Завтра</button>
                         )}
                     </div>
                     <Segmented value={view} onChange={setViewMode} options={[{ value: 'days', label: 'По днях' }, { value: 'people', label: 'По людях' }]} />
@@ -188,7 +189,7 @@ export default function WorkCalendar() {
                             <span className="inline-flex items-center gap-1.5 text-slate-500"><span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> Зараз тут:</span>
                             {others.map(p => (
                                 <span key={p.key} className={`h-6 px-2 rounded-full border inline-flex items-center gap-1 font-semibold ${p.editing ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
-                                    {p.name}{p.editing && <span className="font-normal">· складає {shortDay(p.editing)}</span>}
+                                    {p.name}{p.editing && <span className="font-normal">складає {shortDay(p.editing)}</span>}
                                 </span>
                             ))}
                         </div>
@@ -197,9 +198,9 @@ export default function WorkCalendar() {
             </div>
 
             {view === 'days' ? (
-                <div className="max-w-[1500px] mx-auto p-2 sm:p-4 space-y-3">
+                <div className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-4 space-y-4">
                     {/* Тиждень смужкою */}
-                    <div className={`grid gap-1.5 ${days.length > 6 ? 'grid-cols-7' : 'grid-cols-3 sm:grid-cols-6'}`}>
+                    <div className={`grid gap-2 ${days.length > 6 ? 'grid-cols-7' : 'grid-cols-3 sm:grid-cols-6'}`}>
                         {days.map(ds => {
                             const on = ds === selected;
                             const s = summary[ds];
@@ -208,17 +209,17 @@ export default function WorkCalendar() {
                             const offN = Object.keys(offDay[ds] || {}).length;
                             return (
                                 <button key={ds} type="button" onClick={() => setSelected(ds)}
-                                    className={`rounded-xl border px-2.5 py-2 text-left transition-colors
-                                        ${on ? 'bg-indigo-600 border-indigo-600 text-white' : ds < today ? 'bg-white/60 border-slate-200 text-slate-500' : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300'}`}>
-                                    <div className="text-[12.5px] font-bold first-letter:uppercase whitespace-nowrap">
+                                    className={`rounded-xl border px-2.5 sm:px-3 py-2.5 text-left flex flex-col items-start transition-colors
+                                        ${on ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : ds < today ? 'bg-white/60 border-slate-200 text-slate-500' : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300'}`}>
+                                    <div className="text-[13.5px] font-semibold first-letter:uppercase whitespace-nowrap">
                                         {parseDay(ds).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric' })}
-                                        {rel && <span className={`ml-1 font-semibold ${on ? 'text-indigo-200' : 'text-indigo-600'}`}>· {rel}</span>}
+                                        {rel && <span className="ml-1.5 text-[12.5px] font-medium text-indigo-600">{rel}</span>}
                                     </div>
-                                    <div className={`text-[12px] tabular-nums ${on ? 'text-indigo-100' : 'text-slate-500'}`}>
-                                        {s ? `${s.tasks.size} завд. · ${s.people.size} люд.` : '—'}{offN ? ` · ${offN} відс.` : ''}
+                                    <div className="mt-0.5 text-[12.5px] tabular-nums text-slate-500">
+                                        {s || offN ? <Dots items={[s && `${s.tasks.size} завд.`, s && `${s.people.size} люд.`, offN > 0 && `${offN} відс.`]} /> : '—'}
                                     </div>
                                     {st && (
-                                        <div className={`text-[11.5px] font-semibold inline-flex items-center gap-1 ${on ? 'text-white' : st.tone === 'ok' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                        <div className={`text-[11.5px] font-semibold inline-flex items-center gap-1 ${st.tone === 'ok' ? 'text-emerald-700' : 'text-amber-700'}`}>
                                             <st.icon size={9} /> {st.label}
                                         </div>
                                     )}
@@ -227,45 +228,46 @@ export default function WorkCalendar() {
                         })}
                     </div>
 
-                    <div className="flex flex-wrap items-baseline gap-2 px-1">
-                        <h2 className="text-[19px] font-bold text-slate-900 first-letter:uppercase">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                        <h2 className="text-[19px] font-bold tracking-[-0.02em] text-slate-900 first-letter:uppercase">
                             {parseDay(selected).toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })}
                         </h2>
                         {relLabel(selected) && <Chip tone="accent">{relLabel(selected)}</Chip>}
                     </div>
 
-                    <DayPlanner key={selected} date={selected} me={me} canManage={canManage} canEditPast={canEditPast} onSaved={loadWeek} />
+                    <DayPlanner key={selected} ready={ready} addId={Number(params.get('add')) || null}
+                        onAdded={() => setParams(prev => { const p = new URLSearchParams(prev); p.delete('add'); return p; }, { replace: true })} date={selected} me={me} canManage={canManage} canEditPast={canEditPast} onSaved={loadWeek} />
                 </div>
             ) : (
                 /* ПО ЛЮДЯХ: рядок — людина, стовпчик — день */
-                <div className="max-w-[1500px] mx-auto p-2 sm:p-4 space-y-3">
+                <div className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-4 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                         <Segmented value={peopleFilter} onChange={setPeopleFilter}
                             options={[{ value: 'install', label: 'Монтаж' }, { value: 'office', label: 'Офіс' }, { value: 'all', label: 'Усі' }]} />
                         <div className="relative flex-1 min-w-[180px] max-w-xs">
                             <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={11} />
                             <input value={peopleSearch} onChange={e => setPeopleSearch(e.target.value)} placeholder="Пошук людини"
-                                className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-[13px] outline-none focus:border-indigo-400" />
+                                className={`${T.input} !pl-9`} />
                         </div>
                     </div>
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+                    <div className={`${T.card} overflow-x-auto`}>
                         <table className="w-full min-w-[760px] text-left border-collapse">
                             <thead>
-                                <tr className="border-b border-slate-200 bg-slate-50">
-                                    <th className="px-3 py-2 text-[11px] font-semibold text-slate-500 sticky left-0 bg-slate-50 z-10 w-[190px]">Працівник</th>
+                                <tr className="border-b border-slate-200 bg-[#f9faff]">
+                                    <th className="px-3 py-2.5 text-[12.5px] font-medium text-slate-500 sticky left-0 bg-[#f9faff] z-10 w-[190px]">Працівник</th>
                                     {days.map(ds => (
-                                        <th key={ds} className={`px-2 py-2 text-[11.5px] font-semibold first-letter:uppercase ${ds === today ? 'text-indigo-700' : 'text-slate-500'}`}>
+                                        <th key={ds} className={`px-2 py-2.5 text-[12.5px] font-medium whitespace-nowrap first-letter:uppercase ${ds === today ? 'text-indigo-700' : 'text-slate-500'}`}>
                                             {shortDay(ds)}
                                         </th>
                                     ))}
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-200/70">
                                 {peopleRows.map(emp => (
                                     <tr key={emp.custom_id} className="hover:bg-slate-50/60">
                                         <td className="px-3 py-2 sticky left-0 bg-white z-10">
                                             <div className="text-[13px] font-semibold text-slate-800 leading-tight">{emp.name}</div>
-                                            {emp.position && <div className="text-[11px] text-slate-400 leading-tight">{emp.position}</div>}
+                                            {emp.position && <div className="text-[12px] text-slate-500 leading-tight">{emp.position}</div>}
                                         </td>
                                         {days.map(ds => {
                                             const off = (offDay[ds] || {})[emp.custom_id];
@@ -278,9 +280,9 @@ export default function WorkCalendar() {
                                                     {off ? (
                                                         <span className="block rounded-md px-2 py-1 text-[11.5px] font-semibold bg-rose-50 text-rose-700">{ABSENCE_LABEL[off] || off}</span>
                                                     ) : task ? (
-                                                        <span className={`block rounded-md px-2 py-1 text-[11.5px] font-semibold leading-snug break-words ${task.business_trip ? 'bg-amber-100 text-amber-900' : task.installation_custom_id ? 'bg-indigo-50 text-indigo-800' : 'bg-amber-50 text-amber-800'}`}>
-                                                            {task.business_trip && <FaSuitcase size={9} className="inline mr-1 -mt-0.5" />}
-                                                            {task.installation_custom_id ? instName(task.installation_custom_id) : (task.notes || 'Завдання')}
+                                                        <span className={`flex items-start gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-semibold leading-snug break-words ${task.business_trip ? 'bg-amber-100 text-amber-900' : task.installation_custom_id ? 'bg-indigo-50 text-indigo-800' : 'bg-amber-50 text-amber-800'}`}>
+                                                            {task.business_trip && <FaSuitcase size={10} className="mt-[3px] flex-shrink-0" />}
+                                                            <span className="min-w-0">{task.installation_custom_id ? instName(task.installation_custom_id) : (task.notes || 'Завдання')}</span>
                                                         </span>
                                                     ) : autoOff ? (
                                                         <span className="block rounded-md px-2 py-1 text-[11.5px] text-slate-400 bg-slate-50">вихідний</span>

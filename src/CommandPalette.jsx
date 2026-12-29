@@ -9,12 +9,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaSearch, FaHardHat, FaUser, FaBox, FaArrowRight, FaHandshake } from 'react-icons/fa';
+import { FaSearch, FaHardHat, FaUser, FaBox, FaArrowRight, FaHandshake } from './ui/icons';
 
 import { supabase } from './supabaseClient';
 import { useAuth } from './AuthProvider';
 import { navItems } from './navigation';
 import { getObjectStatus } from './domain/objects';
+import { Dots } from './ui';
 
 // Символи, що ламають фільтр PostgREST «or(...)», прибираємо з запиту
 const clean = (q) => q.replace(/[%,()*\\]/g, ' ').trim();
@@ -159,7 +160,7 @@ export default function CommandPalette({ open, onClose }) {
     const showEmpty = clean(query).length >= 2 && !loading && results.length === 0;
 
     return createPortal(
-        <div className="fixed inset-0 z-[150] flex items-start justify-center p-3 sm:pt-[12vh] bg-slate-900/40" onMouseDown={onClose}>
+        <div className="fixed inset-0 z-[150] flex items-start justify-center p-3 sm:pt-[12vh] bg-[#16244266]" onMouseDown={onClose}>
             <div
                 role="dialog" aria-label="Пошук"
                 onMouseDown={e => e.stopPropagation()}
@@ -201,7 +202,7 @@ export default function CommandPalette({ open, onClose }) {
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className={`block text-[13.5px] truncate ${on ? 'text-indigo-800 font-semibold' : 'text-slate-800 font-medium'}`}>{r.title}</span>
-                                        {r.sub && <span className="block text-[12px] text-slate-400 truncate">{r.sub}</span>}
+                                        {r.sub && <span className="block text-[12.5px] text-slate-500 break-words"><Dots text={r.sub} /></span>}
                                     </span>
                                     {on && <FaArrowRight size={11} className="text-indigo-400 flex-shrink-0" />}
                                 </button>
@@ -210,7 +211,7 @@ export default function CommandPalette({ open, onClose }) {
                     })}
                 </div>
 
-                <div className="hidden sm:flex items-center gap-4 px-4 py-2 border-t border-slate-100 text-[11px] text-slate-400">
+                <div className="hidden sm:flex items-center gap-4 px-4 py-2 border-t border-slate-200/80 text-[11px] text-slate-400">
                     <span>↑↓ вибір</span><span>Enter відкрити</span><span>Esc закрити</span>
                 </div>
             </div>

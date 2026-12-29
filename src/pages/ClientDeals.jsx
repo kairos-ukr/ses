@@ -14,11 +14,11 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaMoneyBillWave, FaBoxOpen, FaShoppingCart, FaPlus, FaCheck, FaTimes, FaWarehouse, FaBox } from 'react-icons/fa';
+import { FaMoneyBillWave, FaBoxOpen, FaShoppingCart, FaPlus, FaCheck, FaTimes, FaWarehouse, FaBox } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Btn, Chip, Picker, Field, Skeleton, useToast, humanError, num } from '../ui';
+import { Dots, T, Btn, Chip, Picker, Field, Skeleton, useToast, humanError, num } from '../ui';
 import { PAYMENT_CURRENCIES as CURRENCIES, DEFAULT_CURRENCY, formatMoney, canSeeMoney } from '../domain/objects';
 import PaymentForm, { methodLabel } from './PaymentForm';
 import DirectSaleModal from './DirectSaleModal';
@@ -34,10 +34,9 @@ const totals = (rows, cur = (p) => p.currency || DEFAULT_CURRENCY) => {
 
 const Section = ({ icon: Icon, title, count, action, children }) => (
     <section className={`${T.card} overflow-hidden`}>
-        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center gap-2">
-            <Icon className="text-indigo-500" size={13} />
-            <h3 className="text-[14px] font-bold text-slate-800 mr-auto">{title}</h3>
-            {count != null && <span className="text-[12px] text-slate-400 tabular-nums">{count}</span>}
+        <div className="px-4 sm:px-5 min-h-[58px] py-2.5 flex items-center gap-2.5">
+            <Icon className="text-indigo-600" size={15} />
+            <h3 className={`${T.h2} mr-auto`}>{title}{count != null && <span className="ml-2 text-[13px] font-semibold text-slate-500 tabular-nums">{count}</span>}</h3>
             {action}
         </div>
         {children}
@@ -63,39 +62,37 @@ function ClientPayments({ client, objects, onlyMine }) {
 
     return (
         <Section icon={FaMoneyBillWave} title="Гроші" count={rows ? rows.length : null}
-            action={!adding && can('payments', 'add') && <Btn size="sm" variant="softOk" icon={FaPlus} onClick={() => setAdding(true)}>Платіж</Btn>}>
+            action={!adding && can('payments', 'add') && <Btn size="sm" variant="soft" icon={FaPlus} onClick={() => setAdding(true)}>Платіж</Btn>}>
             {adding && (
-                <div className="p-4 border-b border-emerald-100 bg-emerald-50/40">
+                <div className="p-4 sm:px-5 border-y border-indigo-100 bg-indigo-50/40">
                     <div className="text-[14px] font-bold text-slate-900 mb-2.5">Новий платіж · {client.company_name || client.name}</div>
                     <PaymentForm client={{ id: client.id, name: client.name }} objects={objects} employeeId={employee?.id}
                         onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />
                 </div>
             )}
             {rows === null ? <Skeleton rows={2} /> : rows.length === 0 ? (
-                <div className="px-4 py-5 text-center text-[13px] text-slate-400">Платежів ще немає</div>
+                <div className="px-4 sm:px-5 pb-5 text-[13px] text-slate-500">Платежів ще немає</div>
             ) : (
                 <>
-                    <div className="px-4 pt-2.5 text-[13px] text-slate-500">Усього: <b className="text-emerald-700 tabular-nums">{totals(rows)}</b></div>
-                    <ul className="divide-y divide-slate-100">
+                    <div className="px-4 sm:px-5 pb-2 text-[13px] text-slate-500">Усього: <b className="text-emerald-700 tabular-nums">{totals(rows)}</b></div>
+                    <ul className="divide-y divide-slate-200/70">
                         {rows.slice(0, limit).map(p => (
-                            <li key={p.id} className="px-4 py-2.5">
+                            <li key={p.id} className="px-4 sm:px-5 py-3">
                                 <div className="flex flex-wrap items-baseline gap-x-2">
                                     <span className="text-[14px] font-bold text-emerald-700 tabular-nums">{formatMoney(Number(p.amount), p.currency || DEFAULT_CURRENCY)}</span>
-                                    <span className="text-[12.5px] text-slate-500">{fmtDate(p.paid_at)}</span>
-                                    {p.exchange_rate && <span className="text-[12px] text-slate-400">· курс {Number(p.exchange_rate)}</span>}
-                                    <span className="text-[12px] text-slate-400">· {methodLabel(p.payment_method)}</span>
+                                    <span className="text-[12.5px] text-slate-500"><Dots items={[fmtDate(p.paid_at), p.exchange_rate && `курс ${Number(p.exchange_rate)}`, methodLabel(p.payment_method)]} /></span>
                                 </div>
                                 <div className="text-[12.5px] text-slate-600 break-words">
                                     {p.installation
                                         ? <a href={`#/project/${p.installation.custom_id}`} className="text-indigo-600 hover:underline">СЕС-{p.installation.custom_id} {p.installation.name}</a>
                                         : <span className="text-slate-500">без об'єкта</span>}
-                                    {p.comment && <span className="text-slate-500"> · {p.comment}</span>}
+                                    {p.comment && <span className="block text-slate-500">{p.comment}</span>}
                                 </div>
                             </li>
                         ))}
                     </ul>
                     {rows.length > limit && (
-                        <button type="button" onClick={() => setLimit(l => l + 20)} className="w-full py-2 border-t border-slate-100 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
+                        <button type="button" onClick={() => setLimit(l => l + 20)} className="w-full py-2 border-t border-slate-200/80 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
                             Показати ще {Math.min(20, rows.length - limit)}
                         </button>
                     )}
@@ -148,7 +145,7 @@ function ReserveForm({ client, onDone, onCancel }) {
     };
 
     return (
-        <div className="p-4 border-b border-indigo-100 bg-indigo-50/40 space-y-3">
+        <div className="p-4 sm:px-5 border-y border-indigo-100 bg-indigo-50/40 space-y-3">
             <Field label="Товар" required>
                 <Picker options={items.map(i => ({ id: i.id, label: `${i.name} · вільно ${num(i.available)} ${i.unit || 'шт'}` }))} value={nom} onChange={setNom}
                     placeholder="Що відкласти для клієнта…" searchPlaceholder="Назва, бренд, модель…" icon={FaBox} />
@@ -158,7 +155,7 @@ function ReserveForm({ client, onDone, onCancel }) {
                     {stock.length === 0 && <span className="text-[12.5px] text-rose-600">Вільного залишку немає</span>}
                     {stock.map(s => (
                         <button key={s.warehouse_id} type="button" onClick={() => setWh(s.warehouse_id)}
-                            className={`h-9 px-3 rounded-lg border text-[12.5px] font-semibold inline-flex items-center gap-1.5 ${String(wh) === String(s.warehouse_id) ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
+                            className={`h-9 px-3 rounded-lg border text-[12.5px] font-semibold inline-flex items-center gap-1.5 ${String(wh) === String(s.warehouse_id) ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'}`}>
                             <FaWarehouse size={10} /> {warehouses.find(w => w.id === s.warehouse_id)?.name || 'Склад'} · {num(s.quantity_available)}
                         </button>
                     ))}
@@ -253,22 +250,22 @@ function ClientReserves({ client, onSold }) {
     };
 
     return (
-        <Section icon={FaBoxOpen} title="Резерв обладнання" count={rows ? rows.length : null}
+        <Section icon={FaBoxOpen} title="Резерв" count={rows ? rows.length : null}
             action={!adding && canStock && <Btn size="sm" variant="soft" icon={FaPlus} onClick={() => setAdding(true)}>Зарезервувати</Btn>}>
             {adding && <ReserveForm client={client} onCancel={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
             {rows === null ? <Skeleton rows={2} /> : rows.length === 0 ? (
-                <div className="px-4 py-5 text-center text-[13px] text-slate-400">Нічого не зарезервовано</div>
+                <div className="px-4 sm:px-5 pb-5 text-[13px] text-slate-500">Нічого не зарезервовано</div>
             ) : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-slate-200/70">
                     {rows.map(r => {
                         const left = Number(r.reserved_quantity) - Number(r.released_quantity);
                         return (
                             <li key={r.id}>
-                                <div className="px-4 py-2.5 flex flex-wrap items-start gap-x-3 gap-y-1.5">
+                                <div className="px-4 sm:px-5 py-3 flex flex-wrap items-start gap-x-3 gap-y-1.5">
                                     <div className="min-w-0 flex-1 basis-[200px]">
                                         <div className="text-[13.5px] font-semibold text-slate-900 break-words">{r.nom?.name || `Товар #${r.nomenclature_id}`}</div>
                                         <div className="text-[12px] text-slate-500 break-words">
-                                            {num(left)} {r.nom?.unit?.name || 'шт'} · {r.warehouse?.name || 'склад'} · з {fmtDate(r.reserved_at)}{r.notes ? ` · ${r.notes}` : ''}
+                                            <Dots items={[`${num(left)} ${r.nom?.unit?.name || 'шт'}`, r.warehouse?.name || 'склад', `з ${fmtDate(r.reserved_at)}`, r.notes]} />
                                         </div>
                                     </div>
                                     {ask === r.id ? (
@@ -279,7 +276,7 @@ function ClientReserves({ client, onSold }) {
                                         </span>
                                     ) : canStock && (
                                         <span className="inline-flex items-center gap-1.5 ml-auto">
-                                            <Btn size="sm" variant="softOk" icon={FaShoppingCart} onClick={() => setSell(s => (s === r.id ? null : r.id))}>Продати</Btn>
+                                            <Btn size="sm" variant="soft" icon={FaShoppingCart} onClick={() => setSell(s => (s === r.id ? null : r.id))}>Продати</Btn>
                                             <Btn size="sm" variant="ghost" icon={FaTimes} onClick={() => setAsk(r.id)}>Зняти</Btn>
                                         </span>
                                     )}
@@ -315,22 +312,22 @@ function ClientSales({ client, reloadKey }) {
         <Section icon={FaShoppingCart} title="Продажі" count={rows ? rows.length : null}
             action={can('stock', 'add') && <Btn size="sm" variant="soft" icon={FaPlus} onClick={() => setOpen(true)}>Продаж</Btn>}>
             {rows === null ? <Skeleton rows={2} /> : rows.length === 0 ? (
-                <div className="px-4 py-5 text-center text-[13px] text-slate-400">Продажів ще не було</div>
+                <div className="px-4 sm:px-5 pb-5 text-[13px] text-slate-500">Продажів ще не було</div>
             ) : (
                 <>
-                    <div className="px-4 pt-2.5 text-[13px] text-slate-500">На суму: <b className="text-slate-800 tabular-nums">{sum}</b></div>
-                    <ul className="divide-y divide-slate-100">
+                    <div className="px-4 sm:px-5 pb-2 text-[13px] text-slate-500">На суму: <b className="text-slate-800 tabular-nums">{sum}</b></div>
+                    <ul className="divide-y divide-slate-200/70">
                         {rows.slice(0, limit).map(r => (
-                            <li key={r.id} className="px-4 py-2.5 flex flex-wrap items-baseline gap-x-3">
+                            <li key={r.id} className="px-4 sm:px-5 py-3 flex flex-wrap items-baseline gap-x-3">
                                 <span className="text-[13.5px] font-semibold text-slate-900 break-words min-w-0 flex-1 basis-[200px]">{r.nom?.name || 'Товар'}</span>
                                 <span className="text-[12.5px] text-slate-600 tabular-nums">{num(r.quantity)} {r.nom?.unit?.name || 'шт'}</span>
                                 {r.sale_price != null && <span className="text-[12.5px] font-semibold text-slate-800 tabular-nums">{formatMoney(Number(r.sale_price) * Number(r.quantity), r.currency || 'USD')}</span>}
-                                <span className="text-[12px] text-slate-400 w-full">{fmtDate(r.operation_date)}{r.reference_document ? ` · ${r.reference_document}` : ''}{r.installation_custom_id ? ` · СЕС-${r.installation_custom_id}` : ''}</span>
+                                <span className="text-[12px] text-slate-400 w-full"><Dots items={[fmtDate(r.operation_date), r.reference_document, r.installation_custom_id && `СЕС-${r.installation_custom_id}`]} /></span>
                             </li>
                         ))}
                     </ul>
                     {rows.length > limit && (
-                        <button type="button" onClick={() => setLimit(l => l + 20)} className="w-full py-2 border-t border-slate-100 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
+                        <button type="button" onClick={() => setLimit(l => l + 20)} className="w-full py-2 border-t border-slate-200/80 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
                             Показати ще {Math.min(20, rows.length - limit)}
                         </button>
                     )}

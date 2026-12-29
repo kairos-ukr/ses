@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { useToast } from "./ui";
+import { T, pill, useToast } from "./ui";
+import { Portrait } from "./ui/frame";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FaSearch, FaPlus, FaTrash, FaPlane, FaBed, FaNotesMedical, 
-  FaCalendarAlt, FaUser, FaCheck, FaChevronDown, FaChevronUp,
+  FaUser, FaCheck, FaChevronDown, FaChevronUp,
   FaTimes, FaExclamationTriangle, FaListUl, FaArrowsAltH, FaKeyboard, FaLock
-} from "react-icons/fa";
+} from "./ui/icons";
 import { supabase } from "./supabaseClient";
 import { useAuth } from "./AuthProvider"; // Підключення контексту
 
@@ -66,14 +67,15 @@ const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon })
         <div className="relative">
             <button 
                 onClick={() => setIsOpen(!isOpen)}
-                className="w-full flex items-center justify-between bg-white border border-gray-300 rounded-xl px-4 py-3 text-sm font-medium text-gray-700 shadow-sm active:bg-gray-50 transition-all"
+                type="button"
+                className="w-full min-h-[44px] flex items-center justify-between bg-white border border-slate-300 rounded-lg px-3 text-[14px] font-medium text-slate-700 hover:border-slate-400/70 transition-colors"
             >
                 <span className="flex items-center gap-2 truncate">
                     {Icon && <Icon className="text-indigo-500"/>}
                     <span className="truncate flex items-center gap-2">
                         {selectedOption ? (
                             <>
-                                <span className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded text-xs font-mono">{selectedOption.value}</span>
+                                <span className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded text-xs tabular-nums">{selectedOption.value}</span>
                                 {selectedOption.label}
                             </>
                         ) : (
@@ -120,7 +122,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon })
                                             className="w-full text-left px-4 py-3 text-sm hover:bg-indigo-50 transition-colors border-b border-gray-50 last:border-0"
                                         >
                                             <div className="font-medium text-gray-800 flex items-center gap-3">
-                                                <span className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded text-xs font-mono w-8 text-center">
+                                                <span className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded text-xs tabular-nums w-8 text-center">
                                                     {opt.value}
                                                 </span>
                                                 {opt.label}
@@ -148,7 +150,7 @@ const DeleteConfirmModal = ({ isOpen, onClose, onConfirm }) => {
                 initial={{ opacity: 0 }} 
                 animate={{ opacity: 1 }} 
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+                className="fixed inset-0 z-[60] flex items-center justify-center bg-[#16244266] backdrop-blur-[3px] p-4"
                 onClick={onClose}
             >
                 <motion.div 
@@ -376,7 +378,7 @@ export default function TimeOffManager() {
     );
 
     return (
-        <div className="bg-slate-100 flex flex-col md:flex-row md:h-full overflow-visible md:overflow-hidden">
+        <div className="max-w-[1300px] p-3 sm:px-7 sm:pt-1 sm:pb-6 grid grid-cols-1 md:grid-cols-[minmax(0,380px)_minmax(0,1fr)] gap-4 items-start text-slate-800">
             
             <DeleteConfirmModal 
                 isOpen={deleteModal.show} 
@@ -385,13 +387,13 @@ export default function TimeOffManager() {
             />
 
             {/* --- ЛІВА ПАНЕЛЬ (ГАРМОШКА) --- */}
-            <div className="bg-white border-b md:border-b-0 md:border-r border-gray-200 md:w-[400px] flex-shrink-0 z-20 shadow-md md:h-full transition-all overflow-visible md:overflow-y-auto custom-scrollbar relative">
+            <section className={`${T.card} relative z-20`}>
                 <div 
                     onClick={() => !isDesktop && setIsFormOpen(!isFormOpen)}
-                    className="p-6 flex justify-between items-center cursor-pointer md:cursor-default sticky top-0 bg-white z-10 border-b border-gray-50"
+                    className="px-5 min-h-[58px] flex justify-between items-center gap-3 cursor-pointer md:cursor-default"
                 >
-                    <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-                        <FaPlus className="text-indigo-600"/> Новий запис
+                    <h2 className={T.h2}>
+                        Новий запис
                     </h2>
                     {!isDesktop && (
                         <div className="text-gray-400">
@@ -408,21 +410,21 @@ export default function TimeOffManager() {
                             exit={{ opacity: 0, height: 0 }}
                             className="overflow-hidden"
                         >
-                            <div className="px-6 pb-6 space-y-5 pt-2">
+                            <div className="px-5 pb-5 space-y-4">
                                 
                                 {/* 3. ВИБІР ПРАЦІВНИКА (РІЗНИЙ ДЛЯ РОЛЕЙ) */}
                                 <div>
-                                    <label className="text-xs font-bold text-gray-500 uppercase mb-1 block">Працівник</label>
+                                    <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">Працівник</label>
                                     
                                     {isInstaller ? (
                                         // Блокований вигляд для монтажника (автовибір)
-                                        <div className="w-full flex items-center justify-between bg-gray-100 border border-gray-300 rounded-xl px-4 py-3 text-sm font-medium text-gray-500 cursor-not-allowed">
+                                        <div className="w-full flex items-center justify-between bg-slate-100 border border-slate-300 rounded-lg px-3 min-h-[44px] text-[14px] font-medium text-slate-600 cursor-not-allowed">
                                             <span className="flex items-center gap-2 truncate">
                                                 <FaUser className="text-gray-400"/>
                                                 <span className="truncate flex items-center gap-2">
                                                     {myCustomId ? (
                                                         <>
-                                                            <span className="bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded text-xs font-mono">{myCustomId}</span>
+                                                            <span className="bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded text-xs tabular-nums">{myCustomId}</span>
                                                             {employees.find(e => e.custom_id === myCustomId)?.name || 'Я'}
                                                         </>
                                                     ) : 'Завантаження...'}
@@ -444,25 +446,21 @@ export default function TimeOffManager() {
 
                                 {/* Тип */}
                                 <div>
-                                    <label className="text-xs font-bold text-gray-500 uppercase mb-1 block">Причина</label>
+                                    <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">Причина</label>
                                     <div className="grid grid-cols-3 gap-2">
                                         {[
-                                            { id: 'OFF', label: 'Вихідний', icon: FaBed, color: 'red' },
-                                            { id: 'VACATION', label: 'Відпустка', icon: FaPlane, color: 'blue' },
-                                            { id: 'SICK_LEAVE', label: 'Лікарняний', icon: FaNotesMedical, color: 'orange' }
+                                            { id: 'OFF', label: 'Вихідний', icon: FaBed },
+                                            { id: 'VACATION', label: 'Відпустка', icon: FaPlane },
+                                            { id: 'SICK_LEAVE', label: 'Лікарняний', icon: FaNotesMedical }
                                         ].map(type => (
                                             <button
                                                 key={type.id}
                                                 onClick={() => setFormData({...formData, type: type.id})}
-                                                className={`
-                                                    flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all
-                                                    ${formData.type === type.id 
-                                                        ? `bg-${type.color}-50 border-${type.color}-500 text-${type.color}-700` 
-                                                        : 'bg-white border-gray-100 text-gray-400 hover:border-gray-300'}
-                                                `}
+                                                type="button" aria-pressed={formData.type === type.id}
+                                                className={`${pill(formData.type === type.id, 'min-h-[64px] px-2 py-2 text-[12.5px]')} flex flex-col items-center justify-center`}
                                             >
                                                 <type.icon size={18} className="mb-1"/>
-                                                <span className="text-[10px] font-bold uppercase">{type.label}</span>
+                                                <span>{type.label}</span>
                                             </button>
                                         ))}
                                     </div>
@@ -470,17 +468,17 @@ export default function TimeOffManager() {
 
                                 {/* Режим дат */}
                                 <div>
-                                    <label className="text-xs font-bold text-gray-500 uppercase mb-1 block">Режим вибору дат</label>
-                                    <div className="bg-gray-100 p-1 rounded-xl flex text-sm font-medium">
+                                    <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">Режим вибору дат</label>
+                                    <div className="bg-[#e7eaf1] p-[3px] rounded-[10px] flex text-[13px] font-medium">
                                         <button 
                                             onClick={() => setMode('RANGE')}
-                                            className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition-all ${mode === 'RANGE' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-400'}`}
+                                            className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition-all ${mode === 'RANGE' ? 'bg-white text-indigo-700 font-semibold shadow' : 'text-slate-600'}`}
                                         >
                                             <FaArrowsAltH/> Період
                                         </button>
                                         <button 
                                             onClick={() => setMode('DATES')}
-                                            className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition-all ${mode === 'DATES' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-400'}`}
+                                            className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition-all ${mode === 'DATES' ? 'bg-white text-indigo-700 font-semibold shadow' : 'text-slate-600'}`}
                                         >
                                             <FaListUl/> Окремі дати
                                         </button>
@@ -491,39 +489,39 @@ export default function TimeOffManager() {
                                 {mode === 'RANGE' ? (
                                     <div className="grid grid-cols-2 gap-3 animate-fadeIn">
                                         <div>
-                                            <label className="text-xs font-bold text-gray-500 uppercase mb-1 block">З дати</label>
+                                            <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">З дати</label>
                                             <input 
                                                 type="date" 
                                                 value={formData.startDate}
                                                 onChange={(e) => setFormData({...formData, startDate: e.target.value, endDate: e.target.value > formData.endDate ? e.target.value : formData.endDate})}
-                                                className="w-full p-3 rounded-xl border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-medium"
+                                                className="w-full h-11 px-3 rounded-lg border border-slate-300 bg-white text-[14px] text-slate-800 outline-none hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 transition-colors"
                                             />
                                         </div>
                                         <div>
-                                            <label className="text-xs font-bold text-gray-500 uppercase mb-1 block">По дату</label>
+                                            <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">По дату</label>
                                             <input 
                                                 type="date" 
                                                 value={formData.endDate}
                                                 min={formData.startDate}
                                                 onChange={(e) => setFormData({...formData, endDate: e.target.value})}
-                                                className="w-full p-3 rounded-xl border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-medium"
+                                                className="w-full h-11 px-3 rounded-lg border border-slate-300 bg-white text-[14px] text-slate-800 outline-none hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 transition-colors"
                                             />
                                         </div>
                                     </div>
                                 ) : (
                                     <div className="space-y-3 animate-fadeIn">
                                         <div>
-                                            <label className="text-xs font-bold text-gray-500 uppercase mb-1 block">Додати дату до списку</label>
+                                            <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">Додати дату до списку</label>
                                             <div className="flex gap-2">
                                                 <input 
                                                     type="date" 
                                                     value={singleDateInput}
                                                     onChange={(e) => setSingleDateInput(e.target.value)}
-                                                    className="flex-1 p-3 rounded-xl border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-medium"
+                                                    className="flex-1 h-11 px-3 rounded-lg border border-slate-300 bg-white text-[14px] text-slate-800 outline-none hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 transition-colors"
                                                 />
                                                 <button 
                                                     onClick={addManualDate}
-                                                    className="w-12 bg-gray-800 text-white rounded-xl flex items-center justify-center hover:bg-black transition-colors"
+                                                    className="w-12 bg-indigo-600 text-white rounded-lg flex items-center justify-center hover:bg-indigo-700 transition-colors"
                                                 >
                                                     <FaPlus/>
                                                 </button>
@@ -531,13 +529,13 @@ export default function TimeOffManager() {
                                         </div>
                                         {manualDates.length > 0 && (
                                             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                                                <div className="text-xs font-bold text-gray-400 mb-2 uppercase flex justify-between">
+                                                <div className="text-[12.5px] font-medium text-slate-600 mb-2 flex justify-between">
                                                     <span>Вибрані дати ({manualDates.length})</span>
                                                     <button onClick={() => setManualDates([])} className="text-red-400 hover:text-red-600">Очистити</button>
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">
                                                     {manualDates.map(d => (
-                                                        <div key={d} className="bg-white border border-gray-300 px-3 py-1.5 rounded-lg text-sm font-mono flex items-center gap-2 shadow-sm">
+                                                        <div key={d} className="bg-white border border-gray-300 px-3 py-1.5 rounded-lg text-sm tabular-nums flex items-center gap-2 shadow-sm">
                                                             {d}
                                                             <button onClick={() => removeManualDate(d)} className="text-red-400 hover:text-red-600"><FaTimes size={10}/></button>
                                                         </div>
@@ -550,20 +548,20 @@ export default function TimeOffManager() {
 
                                 {/* Нотатки */}
                                 <div>
-                                    <label className="text-xs font-bold text-gray-500 uppercase mb-1 block">Коментар</label>
+                                    <label className="text-[12.5px] font-medium text-slate-600 mb-1 block">Коментар</label>
                                     <input 
                                         type="text" 
                                         value={formData.notes}
                                         onChange={(e) => setFormData({...formData, notes: e.target.value})}
                                         placeholder="Наприклад: Сімейні обставини"
-                                        className="w-full p-3 rounded-xl border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                                        className="w-full h-11 px-3 rounded-lg border border-slate-300 bg-white text-[14px] text-slate-800 outline-none hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 transition-colors"
                                     />
                                 </div>
 
                                 <button 
                                     onClick={handleAddRecord}
                                     disabled={isSaving}
-                                    className="w-full py-4 bg-indigo-600 text-white rounded-xl font-bold shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition-all flex items-center justify-center gap-2"
+                                    className="w-full h-11 bg-indigo-600 text-white rounded-lg text-[14px] font-semibold hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
                                 >
                                     {isSaving ? "Обробка..." : <><FaCheck/> Зберегти</>}
                                 </button>
@@ -571,32 +569,28 @@ export default function TimeOffManager() {
                         </motion.div>
                     )}
                 </AnimatePresence>
-            </div>
+            </section>
 
             {/* --- ПРАВА ПАНЕЛЬ: СПИСОК (Timeline) --- */}
-            <div 
-                className="flex-1 bg-slate-50 overflow-visible md:overflow-y-auto p-4 md:p-8"
+            <section 
+                className={`${T.card} min-w-0`}
                 onScroll={handleListInteraction}
                 onClick={handleListInteraction}
             >
-                <div className="max-w-2xl mx-auto">
-                    <h2 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
-                        <FaCalendarAlt className="text-indigo-500"/> Графік відсутності
-                        <span className="text-sm font-normal text-gray-400 ml-2 bg-white px-2 py-1 rounded-lg border">Найближчі 10 днів</span>
+                <div className="px-5 pb-4">
+                    <h2 className={`${T.h2} min-h-[58px] flex flex-wrap items-center gap-x-3`}>
+                        Графік відсутності
+                        <span className="text-[13px] font-normal text-slate-500">найближчі 10 днів</span>
                     </h2>
 
                     {loading ? (
                         <div className="space-y-4">
-                            {[1,2,3].map(i => <div key={i} className="h-24 bg-white rounded-2xl animate-pulse"/>)}
+                            {[1,2,3].map(i => <div key={i} className="h-14 bg-slate-100 rounded-lg animate-pulse"/>)}
                         </div>
                     ) : upcomingRecords.length === 0 ? (
-                        <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-gray-300">
-                            <FaBed className="text-gray-300 text-5xl mx-auto mb-4"/>
-                            <p className="text-gray-500 font-medium">Всі в строю!</p>
-                            <p className="text-sm text-gray-400">На найближчі 10 днів запланованих відсутностей немає.</p>
-                        </div>
+                        <p className="pb-3 text-[13.5px] text-slate-500">Усі в строю, відсутностей не заплановано</p>
                     ) : (
-                        <div className="space-y-6">
+                        <div className="space-y-4">
                             {Object.keys(groupedRecords).map(dateStr => {
                                 const records = groupedRecords[dateStr];
                                 const label = getRelativeDateLabel(dateStr);
@@ -604,21 +598,18 @@ export default function TimeOffManager() {
 
                                 return (
                                     <div key={dateStr} className="relative">
-                                        <div className={`sticky top-0 z-10 py-2 mb-2 flex items-center gap-3 ${isToday ? 'text-indigo-600' : 'text-gray-500'}`}>
-                                            <div className={`font-bold text-lg ${isToday ? 'bg-indigo-50 px-3 py-1 rounded-lg' : 'bg-slate-100/80 backdrop-blur px-3 py-1 rounded-lg'}`}>
-                                                {label}
-                                            </div>
-                                            <div className="h-px bg-gray-200 flex-1"/>
-                                            <div className="text-xs font-mono opacity-50">{dateStr}</div>
+                                        <div className="flex items-baseline gap-2.5 text-[13.5px]">
+                                            <b className={`font-semibold ${isToday ? 'text-indigo-700' : 'text-slate-800'}`}>{label}</b>
+                                            <span className="text-[12.5px] text-slate-500 tabular-nums">{dateStr.split('-').reverse().join('.')}</span>
                                         </div>
 
-                                        <div className="grid grid-cols-1 gap-3 pl-2 border-l-2 border-gray-100 ml-4">
+                                        <div className="mt-1 divide-y divide-slate-200/70">
                                             {records.map(rec => {
                                                 const emp = employees.find(e => e.custom_id === rec.employee_custom_id);
                                                 
-                                                let config = { icon: FaBed, text: 'Вихідний', bg: 'bg-red-50', border: 'border-red-100', textCol: 'text-red-700' };
-                                                if (rec.status === 'VACATION') config = { icon: FaPlane, text: 'Відпустка', bg: 'bg-blue-50', border: 'border-blue-100', textCol: 'text-blue-700' };
-                                                if (rec.status === 'SICK_LEAVE') config = { icon: FaNotesMedical, text: 'Лікарняний', bg: 'bg-orange-50', border: 'border-orange-100', textCol: 'text-orange-700' };
+                                                let config = { text: 'Вихідний', chip: 'bg-slate-100 text-slate-600' };
+                                                if (rec.status === 'VACATION') config = { text: 'Відпустка', chip: 'bg-amber-50 text-amber-700' };
+                                                if (rec.status === 'SICK_LEAVE') config = { text: 'Лікарняний', chip: 'bg-rose-50 text-rose-700' };
 
                                                 // 4. ПРАВА НА ВИДАЛЕННЯ
                                                 // Admin/Office - всі. Installer - тільки своє.
@@ -630,19 +621,15 @@ export default function TimeOffManager() {
                                                         layout
                                                         initial={{ opacity: 0, x: -10 }}
                                                         animate={{ opacity: 1, x: 0 }}
-                                                        className={`bg-white p-4 rounded-xl border ${config.border} shadow-sm flex justify-between items-center group`}
+                                                        className="py-3 flex justify-between items-center gap-3"
                                                     >
-                                                        <div className="flex items-center gap-4">
-                                                            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${config.bg} ${config.textCol}`}>
-                                                                <config.icon/>
-                                                            </div>
-                                                            <div>
-                                                                <h4 className="font-bold text-gray-800 text-sm md:text-base">{emp?.name || 'Невідомий'}</h4>
-                                                                <div className="flex items-center gap-2 mt-0.5">
-                                                                    <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${config.bg} ${config.textCol}`}>
-                                                                        {config.text}
-                                                                    </span>
-                                                                    {rec.notes && <span className="text-xs text-gray-400 italic truncate max-w-[150px]">{rec.notes}</span>}
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <Portrait name={emp?.name} className="w-9 h-9 text-[12.5px]" />
+                                                            <div className="min-w-0">
+                                                                <h4 className="text-[14px] font-semibold text-slate-900 break-words">{emp?.name || 'Невідомий'}</h4>
+                                                                <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                                                    <span className={`text-[12px] font-medium px-1.5 py-0.5 rounded-md ${config.chip}`}>{config.text}</span>
+                                                                    {rec.notes && <span className="text-[12.5px] text-slate-500 break-words">{rec.notes}</span>}
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -651,7 +638,7 @@ export default function TimeOffManager() {
                                                             <button 
                                                                 onClick={(e) => { e.stopPropagation(); requestDelete(rec.id); }}
                                                                 // 5. ВИДАЛЕННЯ: Іконка постійно видима (без opacity-0)
-                                                                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                                                className="w-9 h-9 flex-shrink-0 inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                                                                 title="Видалити запис"
                                                             >
                                                                 <FaTrash/>
@@ -667,7 +654,7 @@ export default function TimeOffManager() {
                         </div>
                     )}
                 </div>
-            </div>
+            </section>
         </div>
     );
 }

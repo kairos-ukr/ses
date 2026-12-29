@@ -1,7 +1,7 @@
 // =====================================================================
 //  K-CORE · «Графік» на офісному «Сьогодні»
 //
-//  Хто де працює сьогодні або завтра — картками на всю ширину:
+//  Хто де працює сьогодні або завтра — рядками на всю ширину:
 //  об'єкт, люди, на чому їдуть і хто за кермом. Сьогодні — ще й чи
 //  здала бригада звіт (о котрій, гроші, проблема); завтра — чи графік
 //  уже надіслано. Знизу — хто вільний і хто відсутній.
@@ -11,13 +11,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    FaCalendarAlt, FaShuttleVan, FaCar, FaPaperPlane, FaArrowRight, FaMoneyBillWave,
+    FaShuttleVan, FaCar, FaPaperPlane, FaArrowRight, FaMoneyBillWave, FaCheckCircle, FaChevronRight, FaClock,
     FaExclamationTriangle, FaUserSlash, FaUserCheck, FaSuitcase,
-} from 'react-icons/fa';
+} from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Chip, Segmented, Skeleton } from '../ui';
+import { Dots, T, pill, Chip, Segmented, Skeleton } from '../ui';
+import { Portrait } from '../ui/frame';
 import { canSeeMoney } from '../domain/objects';
 import { inSchedule } from '../domain/access';
 import { useEvening } from '../utils/settings';
@@ -32,6 +33,8 @@ const trips = (n) => {
     if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'виїзди';
     return 'виїздів';
 };
+/* Колонки рядка: об'єкт · люди · транспорт · звіт */
+const COLS = 'lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1.25fr)_minmax(0,.95fr)_minmax(118px,.6fr)_16px] lg:gap-5';
 const ABSENT = ['OFF', 'VACATION', 'SICK_LEAVE'];
 const ABSENT_LABEL = { OFF: 'вихідний', VACATION: 'відпустка', SICK_LEAVE: 'лікарняний' };
 
@@ -50,6 +53,7 @@ export default function TodaySchedule() {
     const day = picked === today || picked === tomorrow ? picked : auto;
     const setDay = (v) => setPicked(v === auto ? null : v);
     const [data, setData] = useState(null);
+    const [only, setOnly] = useState('all');      // all — усі; waiting — без звіту; mine — мої
 
     const load = useCallback(async () => {
         const isToday = day === isoDay();
@@ -94,6 +98,8 @@ export default function TodaySchedule() {
             return {
                 ...g, trip, rep, mine,
                 names: g.people.map(nameOf).filter(Boolean),
+                // Бригадира називаємо першим, якщо він сам їде
+                lead: g.people.includes(Number(g.obj?.brigadier_emp_id)) ? nameOf(g.obj.brigadier_emp_id) : null,
                 transport: trip ? (trip.vehicle_id ? [trip.vehicle?.name, trip.vehicle?.plate].filter(Boolean).join(' · ') : `своє авто: ${nameOf(trip.own_car_custom_id) || '—'}`) : null,
                 driver: trip?.driver_custom_id != null ? nameOf(trip.driver_custom_id) : null,
             };
@@ -126,107 +132,129 @@ export default function TodaySchedule() {
     }, [load, day]);
 
     const isToday = day === today;
-    const openCalendar = () => navigate(`/employees?tab=planning&d=${day}`);
+    const openCalendar = () => navigate(`/planning?tab=schedule&d=${day}`);
     const pub = data?.pub;
     const sent = pub?.published_at && (!pub.saved_at || new Date(pub.saved_at) <= new Date(pub.published_at));
     const late = (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes() >= 15 * 60 + 30; })();
     const reported = useMemo(() => (data?.list || []).filter(g => g.rep?.submitted_at).length, [data]);
     const withObject = useMemo(() => (data?.list || []).filter(g => g.inst).length, [data]);
 
-    const reportChip = (g) => {
-        if (!g.inst) return null;
-        if (g.rep?.submitted_at) return <Chip tone="ok">звіт {timeOf(g.rep.submitted_at)}</Chip>;
-        return <Chip tone={late ? 'danger' : 'neutral'}>{late ? 'звіту немає' : 'звіт чекаємо'}</Chip>;
+    const all = data?.list || [];
+    const waits = (g) => isToday && !!g.inst && !g.rep?.submitted_at;
+    const views = [
+        { key: 'all', label: 'Усі', n: all.length, fits: () => true },
+        { key: 'mine', label: 'Мої', n: all.filter(g => g.mine).length, fits: g => g.mine },
+        { key: 'waiting', label: 'Без звіту', n: all.filter(waits).length, fits: waits },
+    ].filter(v => v.key === 'all' || (v.n > 0 && v.n < all.length));
+    const view = views.find(v => v.key === only) || views[0];
+    const list = all.filter(view.fits);
+    const open = (g) => (isToday && g.inst ? navigate(`/project/${g.inst}?tab=reports`) : g.inst ? navigate(`/project/${g.inst}`) : openCalendar());
+
+    const reportState = (g) => {
+        if (!isToday || !g.inst) return null;
+        const done = g.rep?.submitted_at;
+        return (
+            <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap ${done ? 'text-emerald-700' : late ? 'text-rose-700' : 'text-amber-700'}`}>
+                {done ? <FaCheckCircle size={12.5} /> : <FaClock size={12.5} />}
+                {done ? `Звіт о ${timeOf(done)}` : late ? 'Звіту немає' : 'Чекаємо звіт'}
+            </span>
+        );
     };
 
     return (
         <section className={`${T.card} overflow-hidden`}>
-            <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-2">
-                <h2 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2">
-                    <FaCalendarAlt size={12} className="text-indigo-500" /> Графік
-                </h2>
-                <Segmented value={day} onChange={setDay}
+            <div className="px-5 min-h-[62px] py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <h2 className={T.h2}>Виїзди {data && <span className="ml-1 text-[13px] font-semibold text-slate-500 tabular-nums">{all.length}</span>}</h2>
+                <Segmented value={day} onChange={(v) => { setDay(v); setOnly('all'); }}
                     options={[{ value: today, label: 'Сьогодні' }, { value: tomorrow, label: tomorrow === shiftDay(today, 1) ? 'Завтра' : 'Понеділок' }]} />
-                {data && (
-                    <span className="text-[12.5px] text-slate-500">
-                        {data.list.length} {trips(data.list.length)} · {data.people} люд.{data.cars ? ` · ${data.cars} авто` : ''}
-                    </span>
+                {views.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Які виїзди показати">
+                        {views.map(v => (
+                            <button key={v.key} type="button" aria-pressed={v.key === view.key} onClick={() => setOnly(v.key)} className={pill(v.key === view.key, 'h-8 px-2.5 text-[12.5px]')}>
+                                {v.label} <span className="tabular-nums">{v.n}</span>
+                            </button>
+                        ))}
+                    </div>
                 )}
                 {data && !isToday && (sent
                     ? <Chip tone="ok" icon={FaPaperPlane}>надіслано {timeOf(pub.published_at)}</Chip>
                     : pub?.published_at ? <Chip tone="warn">змінено після надсилання</Chip>
-                        : <Chip tone={data.list.length ? 'warn' : 'neutral'}>{data.list.length ? 'ще не надіслано' : 'ще не складено'}</Chip>)}
-                {data && isToday && withObject > 0 && (
-                    <Chip tone={reported === withObject ? 'ok' : late ? 'danger' : 'neutral'}>звітів {reported} з {withObject}</Chip>
-                )}
-                <button type="button" onClick={openCalendar}
-                    className="ml-auto text-[12.5px] font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1.5">
-                    {!isToday && !sent ? 'Скласти й надіслати' : 'Календар'} <FaArrowRight size={9} />
+                        : <Chip tone={all.length ? 'warn' : 'neutral'}>{all.length ? 'ще не надіслано' : 'ще не складено'}</Chip>)}
+                <button type="button" onClick={openCalendar} className={`${T.link} ml-auto`}>
+                    {!isToday && !sent ? 'Скласти й надіслати' : 'Календар'} <FaArrowRight size={11} />
                 </button>
             </div>
 
-            {data === null ? <Skeleton rows={3} /> : data.list.length === 0 ? (
-                <div className="px-4 py-6 text-center text-[13px] text-slate-400">
+            {data === null ? <Skeleton rows={3} /> : all.length === 0 ? (
+                <div className="px-5 pb-7 pt-2 text-[13.5px] text-slate-500">
                     {isToday ? 'На сьогодні графіка немає' : 'Графік на цей день ще не складено'}
                 </div>
             ) : (
-                <div className="p-3 grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5">
-                    {data.list.map(g => (
-                        <button key={g.key} type="button"
-                            onClick={() => (isToday && g.inst ? navigate(`/project/${g.inst}?tab=reports`) : g.inst ? navigate(`/project/${g.inst}`) : openCalendar())}
-                            className={`text-left rounded-xl border p-3 space-y-1.5 transition-colors hover:border-indigo-300
-                                ${g.mine ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-100' : 'border-slate-200 bg-white'}`}>
-                            <div className="flex items-start gap-2">
-                                <div className="min-w-0 flex-1">
-                                    <div className="text-[14px] font-bold text-slate-900 leading-snug break-words">
-                                        {g.inst && <span className="font-mono text-[11px] font-semibold text-slate-400 mr-1">СЕС-{g.inst}</span>}
-                                        {g.title}
-                                    </div>
-                                    {(g.place || g.notes) && (
-                                        <div className="text-[12px] text-slate-500 break-words">{[g.place, g.notes].filter(Boolean).join(' · ')}</div>
-                                    )}
-                                </div>
-                                <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                                    {g.away && <Chip tone="warn" icon={FaSuitcase}>відрядження</Chip>}
-                                    {g.mine && <Chip tone="accent">мій</Chip>}
-                                    {isToday && reportChip(g)}
-                                </div>
-                            </div>
-                            <div className="text-[12.5px] text-slate-700 break-words">{g.names.join(', ') || 'без людей'}</div>
-                            {(g.transport || (isToday && g.rep)) && (
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
-                                    {g.transport && (
-                                        <span className="font-semibold text-indigo-700 inline-flex items-center gap-1.5 break-words">
-                                            {g.trip?.vehicle_id ? <FaShuttleVan size={10} /> : <FaCar size={10} />}
-                                            {g.transport}{g.driver && g.trip?.vehicle_id ? ` · водій ${g.driver}` : ''}
+                <div className="px-5">
+                    <div aria-hidden="true" className={`hidden ${COLS} pb-2.5 text-[12.5px] font-medium text-slate-500`}>
+                        <span>Об'єкт</span><span>Люди</span><span>Транспорт</span><span>{isToday ? 'Звіт бригади' : ''}</span><span />
+                    </div>
+                    {list.map(g => {
+                        const crew = g.lead ? g.names.filter(n => n !== g.lead) : g.names;
+                        return (
+                            <button key={g.key} type="button" onClick={() => open(g)}
+                                className={`group w-full text-left border-t border-slate-200/80 py-3.5 flex flex-wrap items-center gap-x-4 gap-y-2.5 ${COLS}`}>
+                                <span className="min-w-0 w-full lg:w-auto">
+                                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <span className="text-[15px] font-semibold text-slate-800 leading-snug break-words group-hover:text-indigo-700">{g.title}</span>
+                                        {g.mine && <Chip tone="accent">мій</Chip>}
+                                        {g.away && <Chip tone="warn" icon={FaSuitcase}>відрядження</Chip>}
+                                    </span>
+                                    <span className="block mt-0.5 text-[12.5px] text-slate-500 break-words"><Dots items={[g.inst && `СЕС-${g.inst}`, g.place, g.notes]} /></span>
+                                </span>
+                                <span className="min-w-0 w-full lg:w-auto flex items-center gap-2.5">
+                                    {g.lead && <Portrait name={g.lead} />}
+                                    <span className="min-w-0 text-[13px] leading-snug text-slate-600 break-words">
+                                        {g.lead && <span className="block font-medium text-slate-800">{g.lead}</span>}
+                                        {crew.join(', ') || (g.lead ? '' : 'без людей')}
+                                    </span>
+                                </span>
+                                <span className="min-w-0 text-[13px] leading-snug text-slate-600 break-words">
+                                    {g.transport ? (
+                                        <span className="inline-flex items-start gap-2">
+                                            {g.trip?.vehicle_id ? <FaShuttleVan size={13} className="mt-0.5 text-slate-400" /> : <FaCar size={13} className="mt-0.5 text-slate-400" />}
+                                            <span>{g.transport}{g.driver && g.trip?.vehicle_id && <span className="block text-[12.5px] text-slate-500">водій {g.driver}</span>}</span>
                                         </span>
-                                    )}
+                                    ) : <span className="hidden lg:inline text-slate-300">—</span>}
+                                </span>
+                                <span className="min-w-0 flex flex-col gap-1 ml-auto lg:ml-0">
+                                    {reportState(g)}
                                     {isToday && g.rep?.money_amount != null && !g.rep.money_payment_id && canSeeMoney(auth, g.obj) && (
-                                        <span className="font-semibold text-indigo-700 inline-flex items-center gap-1"><FaMoneyBillWave size={11} /> гроші не внесено</span>
+                                        <span className="text-[12.5px] font-medium text-indigo-700 inline-flex items-center gap-1.5"><FaMoneyBillWave size={11.5} /> гроші не внесено</span>
                                     )}
                                     {isToday && g.rep?.day_status && g.rep.day_status !== 'ok' && (
-                                        <span className="font-semibold text-rose-600 inline-flex items-center gap-1"><FaExclamationTriangle size={10} /> проблема на об'єкті</span>
+                                        <span className="text-[12.5px] font-medium text-rose-700 inline-flex items-center gap-1.5"><FaExclamationTriangle size={11.5} /> проблема на об'єкті</span>
                                     )}
-                                </div>
-                            )}
-                        </button>
-                    ))}
+                                </span>
+                                <FaChevronRight size={12.5} className="hidden lg:block text-slate-400 group-hover:text-indigo-600" />
+                            </button>
+                        );
+                    })}
+                    <div className="border-t border-slate-200/80 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-slate-500">
+                        <span><Dots items={[`${all.length} ${trips(all.length)}`, `${data.people} люд.`, data.cars && `${data.cars} авто`]} /></span>
+                        {isToday && withObject > 0 && <span className={reported === withObject ? 'text-emerald-700' : late ? 'text-rose-700' : ''}>Звіти бригад: {reported} з {withObject}</span>}
+                    </div>
                 </div>
             )}
 
             {data && (data.free.length > 0 || data.off.length > 0) && (
-                <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/60 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-[12.5px]">
+                <div className="px-5 py-3 border-t border-slate-200/80 bg-[#fafbff] grid grid-cols-1 md:grid-cols-[minmax(0,2.6fr)_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[12.5px]">
                     <div className="flex items-start gap-2 min-w-0">
                         <FaUserCheck size={11} className="mt-1 text-emerald-600 flex-shrink-0" />
                         <span className="min-w-0 break-words text-slate-600">
-                            <b className="text-slate-800">{data.autoOff ? 'Не в графіку — вихідний' : 'Вільні монтажники'}: {data.free.length}</b>
+                            <b className="font-semibold text-slate-800">{data.autoOff ? 'Не в графіку — вихідний' : 'Вільні монтажники'}: {data.free.length}</b>
                             {data.free.length > 0 && ` — ${data.free.join(', ')}`}
                         </span>
                     </div>
                     <div className="flex items-start gap-2 min-w-0">
                         <FaUserSlash size={11} className="mt-1 text-rose-500 flex-shrink-0" />
                         <span className="min-w-0 break-words text-slate-600">
-                            <b className="text-slate-800">Відсутні: {data.off.length}</b>
+                            <b className="font-semibold text-slate-800">Відсутні: {data.off.length}</b>
                             {data.off.length > 0 && ` — ${data.off.map(x => `${x.name} (${ABSENT_LABEL[x.status]})`).join(', ')}`}
                         </span>
                     </div>

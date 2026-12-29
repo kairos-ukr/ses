@@ -12,7 +12,7 @@
 // =====================================================================
 
 import React, { useEffect, useState } from 'react';
-import { FaToolbox, FaCalendarCheck, FaSun } from 'react-icons/fa';
+import { FaToolbox, FaCalendarCheck, FaSun } from '../ui/icons';
 import { useAuth } from '../AuthProvider';
 import { T, Skeleton, Switch, Segmented, Tip, useToast, humanError } from '../ui';
 import { loadTakeReminders, saveSetting } from '../utils/settings';
@@ -51,14 +51,14 @@ export default function TakeReminders() {
 
     return (
         <div className={`${T.card} overflow-hidden`}>
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
-                <h2 className="text-[15px] font-bold text-slate-900 inline-flex items-center gap-2">
+            <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center gap-2">
+                <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2">
                     <FaToolbox size={13} className="text-indigo-500" /> Бригадам: що взяти з собою
                 </h2>
                 <Tip text="Що за специфікаціями (ел. захист, обладнання, матеріали) ще не видано на об'єкт і з якого складу брати. У «Монтажі» й Календарі список видно завжди; тут — чи нагадувати повідомленнями." />
             </div>
             {!cfg ? <Skeleton rows={3} /> : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-slate-200/70">
                     {ROWS.map(r => (
                         <li key={r.key} className="px-4 py-3 flex items-start gap-3">
                             <r.icon size={13} className={`mt-1 flex-shrink-0 ${cfg[r.key] ? 'text-emerald-600' : 'text-slate-400'}`} />

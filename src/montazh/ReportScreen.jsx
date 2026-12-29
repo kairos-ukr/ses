@@ -28,13 +28,13 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import {
+import { FaCheck,
     FaCamera, FaPaperPlane, FaPlus, FaMinus, FaTimes, FaCheckCircle, FaChevronDown, FaChevronUp, FaUserFriends, FaSearch,
     FaCloudUploadAlt, FaHistory, FaClipboardCheck,
-} from 'react-icons/fa';
+} from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { useToast, humanError } from '../ui';
+import { Dots, useToast, humanError } from '../ui';
 import { taskStatusMeta, normalizeTaskStatus, getStageGroupLabel, getTask } from '../domain/stages';
 import {
     useMontazh, useFresh, isoDay, relDay, fmtDay, loadObjects, groupVisits, objectTitle, isBrigadier, OBJECT_FIELDS,
@@ -65,7 +65,7 @@ const HistoryLink = () => {
     const navigate = useNavigate();
     return (
         <button type="button" onClick={() => navigate('/m/reports')}
-            className="h-11 px-3 rounded-xl border-2 border-slate-300 bg-white text-[13.5px] font-bold text-slate-800 flex items-center gap-1.5 flex-shrink-0">
+            className="h-11 px-3 rounded-xl border border-slate-300 bg-white text-[13.5px] font-bold text-slate-800 flex items-center gap-1.5 flex-shrink-0">
             <FaHistory size={13} /> Мої звіти
         </button>
     );
@@ -96,7 +96,7 @@ const TryDemo = ({ className = '' }) => {
 };
 
 const DemoBanner = () => (
-    <div className="rounded-xl bg-amber-50 border-2 border-amber-300 px-3 py-2 text-[13.5px] font-semibold text-amber-900">
+    <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[13.5px] font-semibold text-amber-900">
         Пробний режим: нічого не зберігається і не надсилається
     </div>
 );
@@ -105,7 +105,7 @@ const ExitDemo = () => {
     const navigate = useNavigate();
     return (
         <button type="button" onClick={() => navigate('/m/report', { replace: true })}
-            className="h-11 px-3 rounded-xl border-2 border-slate-300 bg-white text-[13.5px] font-bold text-slate-800 flex items-center gap-1.5 flex-shrink-0">
+            className="h-11 px-3 rounded-xl border border-slate-300 bg-white text-[13.5px] font-bold text-slate-800 flex items-center gap-1.5 flex-shrink-0">
             <FaTimes size={12} /> Вийти
         </button>
     );
@@ -156,7 +156,7 @@ function DemoReport() {
                     <div className="relative">
                         <FaSearch size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Номер, назва або місто"
-                            className="w-full h-12 pl-9 pr-3 rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none text-[16px]" />
+                            className="w-full h-12 pl-9 pr-3 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none text-[16px]" />
                     </div>
                 </Card>
                 {objects === null ? <Loading /> : list.length === 0 ? <Card><Empty>Нічого не знайдено</Empty></Card> : (
@@ -678,15 +678,15 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                     {openStages.map((t, i) => {
                         const m = marks[t.key] || '';
                         return (
-                            <div key={t.key} className={`py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                            <div key={t.key} className={`py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                                 <div className="text-[15px] font-semibold text-slate-900">{t.title}</div>
                                 <div className="grid grid-cols-3 gap-1.5 mt-1.5">
                                     {[['', 'Не робили'], ['started', 'В роботі'], ['completed', 'Готово']].map(([v, l]) => (
                                         <button key={v} type="button" onClick={() => setMark(t.key, v)} aria-pressed={m === v}
-                                            className={`h-11 rounded-xl border-2 text-[13.5px] font-bold ${m === v
-                                                ? (v === 'completed' ? 'bg-emerald-600 border-emerald-600 text-white'
-                                                    : v === 'started' ? 'bg-slate-900 border-slate-900 text-white'
-                                                        : 'bg-slate-200 border-slate-200 text-slate-600')
+                                            className={`h-11 rounded-xl border text-[13.5px] font-bold ${m === v
+                                                ? (v === 'completed' ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                                    : v === 'started' ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                                                        : 'bg-slate-100 border-slate-300 text-slate-700')
                                                 : 'bg-white border-slate-300 text-slate-700'}`}>
                                             {l}
                                         </button>
@@ -722,7 +722,7 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                     <Label>Коментар</Label>
                     <textarea value={comment} onChange={e => setComment(e.target.value)} rows={3}
                         placeholder="Що важливо знати офісу: що не встигли, що змінили…"
-                        className="w-full rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 py-2.5 text-[15px] resize-y" />
+                        className="w-full rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 py-2.5 text-[15px] resize-y" />
                 </Card>
 
                 <Card>
@@ -730,8 +730,8 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                     <div className="flex flex-wrap gap-1.5">
                         {DAY_STATUS.map(s => (
                             <button key={s.value} type="button" onClick={() => setDayStatus(s.value)} aria-pressed={dayStatus === s.value}
-                                className={`h-11 px-3.5 rounded-xl border-2 text-[14px] font-bold ${dayStatus === s.value
-                                    ? (s.value === 'ok' ? 'bg-slate-900 border-slate-900 text-white' : 'bg-amber-400 border-amber-400 text-amber-950')
+                                className={`h-11 px-3.5 rounded-xl border text-[14px] font-bold ${dayStatus === s.value
+                                    ? (s.value === 'ok' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-amber-50 border-amber-300 text-amber-800')
                                     : 'bg-white border-slate-300 text-slate-700'}`}>
                                 {s.label}
                             </button>
@@ -749,7 +749,7 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                         const left = onSite.get(c.id);
                         const after = left != null ? left - num(u) : null;
                         return (
-                            <div key={c.id} className={`py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                            <div key={c.id} className={`py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0 text-[15px] font-semibold text-slate-900 break-words">{c.name}</div>
                                     {left != null && <div className="flex-shrink-0 text-[13px] text-slate-500 tabular-nums whitespace-nowrap">{fmtQty(left)} {c.unit}</div>}
@@ -772,12 +772,12 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                 <Card>
                     <Label>Інший кабель, якого немає в списку</Label>
                     {extra.map((e, i) => (
-                        <div key={i} className={`py-2 ${i ? 'border-t border-slate-100' : ''}`}>
+                        <div key={i} className={`py-2 ${i ? 'border-t border-slate-200/80' : ''}`}>
                             <div className="flex gap-2">
                                 <input value={e.name} onChange={ev => setExtra(x => x.map((y, j) => (j === i ? { ...y, name: ev.target.value } : y)))}
-                                    placeholder="Марка й переріз, напр. ПВ-3 1×6" className="flex-1 min-w-0 h-11 rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 text-[15px]" />
+                                    placeholder="Марка й переріз, напр. ПВ-3 1×6" className="flex-1 min-w-0 h-11 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 text-[15px]" />
                                 <button type="button" onClick={() => setExtra(x => x.filter((_, j) => j !== i))} aria-label="Прибрати"
-                                    className="w-11 h-11 flex-shrink-0 rounded-xl border-2 border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
+                                    className="w-11 h-11 flex-shrink-0 rounded-xl border border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
                             </div>
                             <div className="flex items-center gap-2 mt-1.5">
                                 <Stepper value={e.quantity} onChange={(v) => setExtra(x => x.map((y, j) => (j === i ? { ...y, quantity: v } : y)))} />
@@ -794,23 +794,23 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                     <Label right="бажано">Серійні номери</Label>
                     {oldSerials.length > 0 && (
                         <div className="pb-2">
-                            <div className="text-[12.5px] font-bold text-slate-500">Уже записані</div>
+                            <div className="text-[13.5px] font-semibold text-slate-500">Уже записані</div>
                             {oldSerials.map((s, i) => (
                                 <div key={i} className="text-[14.5px] text-slate-900 break-words"><span className="text-slate-500">{s.kind}:</span> <b className="font-semibold">{s.value}</b></div>
                             ))}
                         </div>
                     )}
                     {serials.map((s, i) => (
-                        <div key={i} className={`py-2 flex gap-2 ${i || oldSerials.length ? 'border-t border-slate-100' : ''}`}>
+                        <div key={i} className={`py-2 flex gap-2 ${i || oldSerials.length ? 'border-t border-slate-200/80' : ''}`}>
                             <select value={s.kind} onChange={e => setSerials(x => x.map((y, j) => (j === i ? { ...y, kind: e.target.value } : y)))}
-                                aria-label="Що це" className="w-[104px] flex-shrink-0 h-11 rounded-xl border-2 border-slate-300 bg-white px-2 text-[14px] font-semibold">
+                                aria-label="Що це" className="w-[104px] flex-shrink-0 h-11 rounded-xl border border-slate-300 bg-white px-2 text-[14px] font-semibold">
                                 {[...new Set([...SERIAL_KINDS, s.kind])].map(k => <option key={k} value={k}>{k}</option>)}
                             </select>
                             <input value={s.value} onChange={e => setSerials(x => x.map((y, j) => (j === i ? { ...y, value: e.target.value } : y)))}
                                 placeholder="Серійний номер" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
-                                className="flex-1 min-w-0 h-11 rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 text-[15px] font-semibold tracking-wide" />
+                                className="flex-1 min-w-0 h-11 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 text-[15px] font-semibold tracking-wide" />
                             <button type="button" onClick={() => setSerials(x => x.filter((_, j) => j !== i))} aria-label="Прибрати"
-                                className="w-11 h-11 flex-shrink-0 rounded-xl border-2 border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
+                                className="w-11 h-11 flex-shrink-0 rounded-xl border border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
                         </div>
                     ))}
                     <Big small tone="soft" icon={FaPlus} className="mt-2" onClick={() => setSerials(x => [...x, { kind: 'АКБ', value: '' }])}>
@@ -830,13 +830,13 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                                 <div key={i} className="flex items-center gap-2">
                                     <input value={l.amount} onChange={e => { const v = e.target.value.replace(/[^\d.,]/g, ''); setMoney(x => x.map((y, j) => (j === i ? { ...y, amount: v } : y))); }}
                                         inputMode="decimal" placeholder="Сума" aria-label={`Сума ${i + 1}`}
-                                        className="flex-1 min-w-0 h-14 rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 text-[22px] font-bold tabular-nums" />
+                                        className="flex-1 min-w-0 h-14 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 text-[22px] font-bold tabular-nums" />
                                     <div className="w-[138px] flex-shrink-0">
                                         <Segment value={l.currency} onChange={(c) => setMoney(x => x.map((y, j) => (j === i ? { ...y, currency: c } : y)))} items={MONEY_CURRENCIES} />
                                     </div>
                                     {i > 0 && (
                                         <button type="button" onClick={() => setMoney(x => x.filter((_, j) => j !== i))} aria-label="Прибрати суму"
-                                            className="w-11 h-11 flex-shrink-0 rounded-xl border-2 border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
+                                            className="w-11 h-11 flex-shrink-0 rounded-xl border border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
                                     )}
                                 </div>
                             ))}
@@ -854,14 +854,14 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                     <Label>Зауваження клієнта</Label>
                     <textarea value={clientNotes} onChange={e => setClientNotes(e.target.value)} rows={2}
                         placeholder="Якщо клієнт щось просив чи був незадоволений"
-                        className="w-full rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 py-2.5 text-[15px] resize-y" />
+                        className="w-full rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 py-2.5 text-[15px] resize-y" />
                 </Card>
 
                 <Card>
                     <Label>Що плануємо завтра</Label>
                     <textarea value={plan} onChange={e => setPlan(e.target.value)} rows={2}
                         placeholder="Наприклад: інвертор, електрика в гаражі"
-                        className="w-full rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 py-2.5 text-[15px] resize-y" />
+                        className="w-full rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 py-2.5 text-[15px] resize-y" />
                 </Card>
 
                 <Card>
@@ -869,14 +869,14 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                     {needs.map((n, i) => {
                         const c = n.nomenclature_id ? byId.get(n.nomenclature_id) : null;
                         return (
-                            <div key={n.key} className={`py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                            <div key={n.key} className={`py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                                 <div className="flex items-start gap-2">
                                     <div className="min-w-0 flex-1">
                                         <div className="text-[15px] font-semibold text-slate-900 break-words">{n.name}</div>
                                         {c ? <StockPill c={c} /> : <span className="text-[12.5px] text-slate-500">вписано вручну</span>}
                                     </div>
                                     <button type="button" onClick={() => setNeeds(x => x.filter(y => y.key !== n.key))} aria-label="Прибрати"
-                                        className="w-11 h-11 flex-shrink-0 rounded-xl border-2 border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
+                                        className="w-11 h-11 flex-shrink-0 rounded-xl border border-slate-300 flex items-center justify-center text-slate-500"><FaTimes size={13} /></button>
                                 </div>
                                 <div className="flex items-center gap-2 mt-1.5">
                                     <Stepper value={n.quantity} onChange={(v) => setNeeds(x => x.map(y => (y.key === n.key ? { ...y, quantity: v } : y)))} />
@@ -891,7 +891,7 @@ function ReportForm({ visit, obj, crewIds, choices, currentKey, onChoose, onChan
                         onFree={(text) => setNeeds(x => [...x, { key: `f${Date.now()}`, nomenclature_id: null, name: text, unit: '', quantity: '' }])} />
                     <textarea value={need} onChange={e => setNeed(e.target.value)} rows={2}
                         placeholder="Ще щось своїми словами (інструмент, техніка…)"
-                        className="w-full mt-2 rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 py-2.5 text-[15px] resize-y" />
+                        className="w-full mt-2 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 py-2.5 text-[15px] resize-y" />
                 </Card>
             </>)}
         </Screen>
@@ -930,7 +930,7 @@ function PanelsToday({ askTotal, total, done, totalInput, onTotal, today, onToda
                         <span className="text-slate-700">змонтовано <b className="text-slate-900 tabular-nums">{fmtQty(after)}</b> з {fmtQty(total)}</span>
                         {left > 0 ? <span className="text-slate-500 tabular-nums whitespace-nowrap">лишилось {fmtQty(left)}</span>
                             : left < 0 ? <span className="text-rose-600 font-semibold whitespace-nowrap">більше, ніж усього</span>
-                                : <span className="text-emerald-700 font-semibold whitespace-nowrap">усі ✓</span>}
+                                : <span className="text-emerald-700 font-semibold whitespace-nowrap inline-flex items-center gap-1.5"><FaCheck size={11} /> усі</span>}
                     </div>
                     <div className="h-2 rounded-full bg-slate-200 mt-1.5 overflow-hidden">
                         <div className={`h-full ${left < 0 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
@@ -970,17 +970,17 @@ function CatalogSearch({ items, exclude = [], placeholder, onPick, onFree, allow
 
     return (
         <div className="mt-2">
-            <label className="flex items-center gap-2 px-3 h-12 rounded-xl border-2 border-slate-300 focus-within:border-slate-900 bg-white">
+            <label className="flex items-center gap-2 px-3 h-12 rounded-xl border border-slate-300 focus-within:border-indigo-500 bg-white">
                 <FaSearch size={13} className="text-slate-400 flex-shrink-0" />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder={placeholder}
                     className="flex-1 min-w-0 outline-none text-[15px] bg-transparent" />
                 {q && <button type="button" onClick={() => setQ('')} aria-label="Очистити" className="w-8 h-8 -mr-1 flex items-center justify-center text-slate-400"><FaTimes size={12} /></button>}
             </label>
             {q.trim() && (
-                <div className="mt-1 rounded-xl border-2 border-slate-200 overflow-hidden bg-white">
+                <div className="mt-1 rounded-xl border border-slate-200 overflow-hidden bg-white">
                     {found.map(c => (
                         <button key={c.id} type="button" onClick={() => pick(c)}
-                            className="w-full text-left px-3 py-2.5 min-h-[48px] border-t border-slate-100 first:border-t-0 flex items-center gap-2">
+                            className="w-full text-left px-3 py-2.5 min-h-[48px] border-t border-slate-200/80 first:border-t-0 flex items-center gap-2">
                             <span className="min-w-0 flex-1 text-[15px] text-slate-900 break-words">{c.name}</span>
                             <Pill tone={num(c.available) > 0 ? 'ok' : 'bad'}>{num(c.available) > 0 ? `є ${fmtQty(c.available)} ${c.unit}` : 'немає'}</Pill>
                         </button>
@@ -988,7 +988,7 @@ function CatalogSearch({ items, exclude = [], placeholder, onPick, onFree, allow
                     {found.length === 0 && !allowFree && <div className="px-3 py-3 text-[14px] text-slate-500">Нічого не знайдено</div>}
                     {allowFree && (
                         <button type="button" onClick={free}
-                            className="w-full text-left px-3 py-2.5 min-h-[48px] border-t border-slate-100 flex items-center gap-2 text-[14.5px] font-semibold text-slate-700">
+                            className="w-full text-left px-3 py-2.5 min-h-[48px] border-t border-slate-200/80 flex items-center gap-2 text-[14.5px] font-semibold text-slate-700">
                             <FaPlus size={11} className="flex-shrink-0" /> <span className="break-words">Додати своїми словами: «{q.trim()}»</span>
                         </button>
                     )}
@@ -1007,7 +1007,7 @@ function Picker({ choices, current, onChoose }) {
             <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
                 className="w-full text-left px-3.5 py-2.5 flex items-center gap-2 min-h-[52px]">
                 <span className="min-w-0 flex-1">
-                    <span className="block text-[11.5px] font-bold uppercase tracking-wide text-slate-500">Звіт за</span>
+                    <span className="block text-[13.5px] font-semibold text-slate-500">Звіт за</span>
                     <span className="block text-[15px] font-semibold text-slate-900 break-words">{cur?.label}</span>
                 </span>
                 {cur?.done && <Pill tone="ok">надіслано</Pill>}
@@ -1034,11 +1034,11 @@ function Stepper({ value, onChange }) {
     return (
         <div className="flex items-center gap-1.5 flex-shrink-0">
             <button type="button" onClick={() => set(n - 1)} aria-label="Менше"
-                className="w-11 h-11 rounded-xl border-2 border-slate-900 bg-white flex items-center justify-center"><FaMinus size={12} /></button>
+                className="w-11 h-11 rounded-xl border border-slate-300 bg-white flex items-center justify-center"><FaMinus size={12} /></button>
             <input value={value} onChange={e => onChange(e.target.value.replace(/[^\d.,]/g, ''))} inputMode="decimal" placeholder="0"
-                className="w-16 h-11 rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none text-center text-[17px] font-bold tabular-nums" />
+                className="w-16 h-11 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none text-center text-[17px] font-bold tabular-nums" />
             <button type="button" onClick={() => set(n + 1)} aria-label="Більше"
-                className="w-11 h-11 rounded-xl border-2 border-slate-900 bg-white flex items-center justify-center"><FaPlus size={12} /></button>
+                className="w-11 h-11 rounded-xl border border-slate-300 bg-white flex items-center justify-center"><FaPlus size={12} /></button>
         </div>
     );
 }
@@ -1074,7 +1074,7 @@ function PhotoGrid({ photos = [], local = [], onAddFiles, onRemove, onRemoveLoca
             ))}
             {Array.from({ length: preparing }, (_, i) => (
                 <div key={`prep-${i}`} className="aspect-square rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center">
-                    <span className="w-7 h-7 border-[3px] border-slate-300 border-t-slate-900 rounded-full animate-spin" />
+                    <span className="w-7 h-7 border-[3px] border-slate-300 border-t-indigo-600 rounded-full animate-spin" />
                 </div>
             ))}
             {photos.map((p, i) => (
@@ -1089,7 +1089,7 @@ function PhotoGrid({ photos = [], local = [], onAddFiles, onRemove, onRemoveLoca
                 </div>
             ))}
             {canWrite && onAddFiles && (
-                <label className="aspect-square rounded-xl border-2 border-dashed border-slate-400 bg-white flex flex-col items-center justify-center gap-1 text-slate-600 cursor-pointer">
+                <label className="aspect-square rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center gap-1 text-slate-600 cursor-pointer">
                     <FaCamera size={20} />
                     <span className="text-[12.5px] font-bold">Додати</span>
                     <input type="file" accept="image/*" multiple className="hidden" onChange={e => { add(e.target.files); e.target.value = ''; }} />
@@ -1124,7 +1124,7 @@ function ReportView({ report, usage, needs = [], catalog, people, panels, title 
                 <div className="min-w-0">
                     <div className="text-[18px] font-bold">{title}</div>
                     <div className="text-[13.5px] text-slate-600">
-                        {[author?.name, `${relDay(isoDay(at)).toLowerCase()} о ${at.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`].filter(Boolean).join(' · ')}
+                        <Dots items={[author?.name, `${relDay(isoDay(at)).toLowerCase()} о ${at.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`]} />
                     </div>
                 </div>
             </div>
@@ -1132,7 +1132,7 @@ function ReportView({ report, usage, needs = [], catalog, people, panels, title 
                 <div className="flex flex-wrap gap-1.5 mt-3">
                     {marked.map(([k, s]) => {
                         const t = REPORT_STAGES.find(x => x.key === k);
-                        return <Pill key={k} tone={s === 'completed' ? 'ok' : 'warn'}>{t?.short || getTask(k)?.short || k}{s === 'completed' ? ' ✓' : ' · в роботі'}{qtyText(k)}</Pill>;
+                        return <Pill key={k} tone={s === 'completed' ? 'ok' : 'warn'} icon={s === 'completed' ? FaCheck : undefined}>{t?.short || getTask(k)?.short || k}{s === 'completed' ? '' : ' · в роботі'}{qtyText(k)}</Pill>;
                     })}
                 </div>
             )}
@@ -1190,7 +1190,7 @@ function ReportView({ report, usage, needs = [], catalog, people, panels, title 
                 {needs.map((n, i) => {
                     const c = n.nomenclature_id ? catalog?.get(n.nomenclature_id) : null;
                     return (
-                        <div key={n.id || i} className={`py-2 flex items-start gap-2 ${i ? 'border-t border-slate-100' : ''}`}>
+                        <div key={n.id || i} className={`py-2 flex items-start gap-2 ${i ? 'border-t border-slate-200/80' : ''}`}>
                             <div className="min-w-0 flex-1">
                                 <div className="text-[15px] text-slate-900 break-words">{n.name}</div>
                                 {c && <StockPill c={c} />}
@@ -1214,7 +1214,7 @@ function Addons({ addons, people }) {
                 const p = [...people.values()].find(x => x.id === a.author_id);
                 const ph = (a.photos || []).map((url, j) => ({ url, fid: (a.photo_file_ids || [])[j] || null }));
                 return (
-                    <div key={a.id} className={`py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                    <div key={a.id} className={`py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                         <div className="text-[13px] font-bold text-slate-600">{p?.name || 'Хтось із бригади'}</div>
                         {a.text && <p className="text-[15px] text-slate-900 whitespace-pre-line break-words mt-0.5">{a.text}</p>}
                         {ph.length > 0 && <div className="mt-1.5"><PhotoGrid photos={ph} compact readOnly /></div>}
@@ -1280,7 +1280,7 @@ function AddonForm({ objId, date, onAdded }) {
             <Label>Додати від себе</Label>
             <PhotoGrid local={local} compact onAddFiles={addFiles} onRemoveLocal={removeLocal} />
             <textarea value={text} onChange={e => setText(e.target.value)} rows={2} placeholder="Коментар"
-                className="w-full mt-2 rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 py-2.5 text-[15px] resize-y" />
+                className="w-full mt-2 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 py-2.5 text-[15px] resize-y" />
             <Big small tone="dark" className="mt-2" icon={FaPaperPlane} onClick={send} disabled={busy || !canSend}>{busy ? 'Надсилаю…' : 'Додати до звіту'}</Big>
         </Card>
     );

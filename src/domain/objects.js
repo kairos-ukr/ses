@@ -8,7 +8,7 @@
 
 import {
     FaClock, FaTools, FaPause, FaCheckCircle, FaExclamationTriangle, FaHeartBroken,
-} from 'react-icons/fa';
+} from '../ui/icons';
 
 /* ---------------------------------------------------------------------
  *  СТАТУС ОБ'ЄКТА

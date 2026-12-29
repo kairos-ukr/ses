@@ -33,7 +33,7 @@ export const SECTIONS = [
 
     { key: 'leads', group: 'Продажі', label: 'Ліди', acts: ALL4, scope: true },
     { key: 'clients', group: 'Продажі', label: 'Клієнти', acts: ALL4 },
-    { key: 'offers', group: 'Продажі', label: 'Комерційні пропозиції', acts: ALL4, hint: 'КП в картці об\'єкта та її оцифрування' },
+    { key: 'offers', group: 'Продажі', label: 'Комерційні пропозиції', acts: ALL4, scope: true, hint: 'КП в картці об\'єкта та її оцифрування; свої — які людина склала або веде' },
 
     { key: 'objects', group: "Об'єкти", label: "Об'єкти", acts: ALL4, scope: true, hint: 'картка, етапи, документи, звіти бригад; свої — де людина менеджер або бригадир' },
     { key: 'money', group: 'Гроші', label: "Гроші об'єктів", acts: ['view'], scope: true, hint: 'вартість, оплати й борг; свої — де людина відповідальний менеджер' },
@@ -41,7 +41,7 @@ export const SECTIONS = [
     { key: 'profit', group: 'Гроші', label: 'Собівартість і прибуток', acts: ['view', 'edit'], hint: 'прибуток об\'єктів і ціни закупівлі' },
     { key: 'analytics', group: 'Гроші', label: 'Аналітика', acts: ['view'] },
 
-    { key: 'provisioning', group: 'Склад', label: "Забезпечення об'єктів", acts: ALL4 },
+    { key: 'provisioning', group: 'Склад', label: "Матеріали об'єктів", acts: ALL4 },
     { key: 'stock', group: 'Склад', label: 'Склад', acts: ALL4, hint: 'залишки, видача, рух товарів, інструмент' },
     { key: 'purchases', group: 'Склад', label: 'Закупівлі', acts: ALL4 },
     { key: 'price', group: 'Склад', label: 'Прайс обладнання', acts: ['view', 'edit'], hint: 'ціни продажу' },
@@ -52,7 +52,7 @@ export const SECTIONS = [
     // montazh: true — право можна дати й монтажнику (діє в «Монтажі» → Я → Автопарк)
     { key: 'fleet_costs', group: 'Люди', label: 'Витрати на авто', acts: ALL4, montazh: true, hint: 'ТО, ремонти, пальне й чеки, аналітика по кожному авто за місяць. Видно лише тим, кому дали — можна й монтажнику' },
     { key: 'timeoff', group: 'Люди', label: 'Вихідні й відпустки', acts: ALL4, hint: 'свої вихідні кожен ставить сам' },
-    { key: 'payroll', group: 'Люди', label: 'Виплати працівникам', acts: ALL4, hint: 'оплачені дні й добові, заявки за км на своєму авто, повернення за пальне. Видно лише тим, кому дали' },
+    { key: 'payroll', group: 'Люди', label: 'Виплати працівникам', acts: ALL4, hint: 'ставки за день, оплачені дні й добові, заявки за км на своєму авто, повернення за пальне. Видно лише тим, кому дали' },
 
     { key: 'documents', group: 'Інше', label: 'Документи', acts: ALL4 },
     { key: 'partners', group: 'Інше', label: 'Партнерство', acts: ALL4 },
@@ -70,10 +70,12 @@ const v = { view: true, all: true };
 const vae = { view: true, add: true, edit: true, all: true };
 const ve = { view: true, edit: true, all: true };
 const own = { view: true, all: false };
+// Ліди й КП менеджера: робить усе, але лише зі своїми (власник 25.12.2026). Вільні заявки видно всім
+const fullOwn = { view: true, add: true, edit: true, delete: true, all: false };
 const fill = (map) => Object.fromEntries(Object.entries(map).map(([k, p]) => [k, { ...p }]));
 
 const ADMIN_PERMS = fill({
-    today: v, tasks: full, leads: full, clients: full, objects: full, money: own, payments: full,
+    today: v, tasks: full, leads: full, clients: full, offers: full, objects: full, money: own, payments: full,
     provisioning: full, stock: full, purchases: full, price: ve, team: full, schedule: ve, fleet: full,
     timeoff: full, documents: full, partners: full, settings: ve, access: ve,
 });
@@ -83,14 +85,14 @@ export const BUILTIN_TEMPLATES = [
     { key: 'admin', name: 'Адміністратор', app: 'crm', perms: ADMIN_PERMS },
     {
         key: 'office', name: 'Офіс', app: 'crm', perms: fill({
-            today: v, tasks: full, leads: full, clients: full, objects: full, money: own, payments: full,
+            today: v, tasks: full, leads: fullOwn, clients: full, offers: fullOwn, objects: full, money: own, payments: full,
             provisioning: full, stock: full, purchases: full, price: ve, team: full, schedule: ve, fleet: full,
             timeoff: full, documents: full, partners: full,
         }),
     },
     {
         key: 'sales', name: 'Менеджер продажів', app: 'crm', perms: fill({
-            today: v, tasks: vae, leads: full, clients: full, offers: full, objects: vae, money: own,
+            today: v, tasks: vae, leads: fullOwn, clients: full, offers: fullOwn, objects: vae, money: own,
             payments: { view: true, add: true }, provisioning: v, stock: v, price: v, team: v, schedule: v,
             timeoff: v, documents: vae, partners: v,
         }),
@@ -178,7 +180,7 @@ export const sameSection = (a, b, sec) => {
 /** Перша сторінка, яку людина може відкрити в CRM */
 export const FIRST_PAGE = [
     ['today', '/today'], ['objects', '/installations'], ['leads', '/leads'], ['clients', '/clients'],
-    ['provisioning', '/provisioning'], ['stock', '/inventory'], ['payments', '/payments'],
-    ['schedule', '/employees?tab=planning'], ['team', '/employees'], ['documents', '/documents'],
+    ['stock', '/inventory'], ['provisioning', '/provisioning'], ['purchases', '/provisioning?tab=orders'], ['payments', '/payments'],
+    ['schedule', '/planning?tab=schedule'], ['team', '/employees'], ['documents', '/documents'],
     ['partners', '/partners'], ['analytics', '/analytics'],
 ];

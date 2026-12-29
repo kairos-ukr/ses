@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { FaEye, FaEyeSlash, FaUser, FaLock, FaEnvelope, FaSignInAlt, FaUserPlus, FaCheckCircle, FaExclamationTriangle } from "react-icons/fa";
+import { FaArrowRight, FaCheck, FaEye, FaEyeSlash, FaUserPlus } from "./ui/icons";
+import { T, Btn, Spinner } from "./ui";
+import SolarHouse from "./ui/SolarHouse";
 
 import logoImg from './logo.webp'; // логотип: зменшений, у форматі WebP
 
@@ -10,24 +11,31 @@ import { supabase, AUTH_LINK_ERROR } from './supabaseClient';
 import { useAuth } from './AuthProvider';
 
 // Компонент поля вводу
-const InputField = ({ name, type, placeholder, value, onChange, icon, disabled, required = true, minLength }) => (
-  <div className="relative group">
-    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors duration-300">
-      {icon}
+const InputField = ({ label, name, type, value, onChange, disabled, required = true, minLength, autoComplete, children }) => (
+  <label className="block">
+    <span className={T.label}>{label}</span>
+    <span className="relative block mt-1.5">
+      <input type={type} name={name} value={value} onChange={onChange} required={required} disabled={disabled} minLength={minLength}
+        autoComplete={autoComplete} className={`${T.input} !h-11 ${children ? '!pr-12' : ''}`} />
+      {children}
     </span>
-    <input
-      type={type}
-      name={name}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      required={required}
-      disabled={disabled}
-      minLength={minLength}
-      className="w-full pl-12 pr-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-300 shadow-sm text-slate-800 placeholder-slate-400"
-    />
-  </div>
+  </label>
 );
+
+/** Око в полі пароля */
+const Eye = ({ on, onClick }) => (
+  <button type="button" onClick={onClick} aria-label={on ? 'Сховати пароль' : 'Показати пароль'}
+    className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-indigo-700">
+    {on ? <FaEyeSlash size={15} /> : <FaEye size={15} />}
+  </button>
+);
+
+const NOTE = {
+  warn: 'bg-amber-50 border-amber-200 text-amber-800',
+  bad: 'bg-rose-50 border-rose-200 text-rose-700',
+  ok: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+};
+const Note = ({ tone, children }) => <div role="status" className={`rounded-lg border px-3.5 py-2.5 text-[13.5px] leading-snug ${NOTE[tone]}`}>{children}</div>;
 
 // Компонент перевірки пароля
 const PasswordPolicy = ({ password }) => {
@@ -38,14 +46,13 @@ const PasswordPolicy = ({ password }) => {
     };
 
     const Requirement = ({ text, met }) => (
-        <div className={`flex items-center text-xs transition-colors duration-300 ${met ? 'text-emerald-600' : 'text-slate-500'}`}>
-            {met ? <FaCheckCircle className="mr-2" /> : <FaExclamationTriangle className="mr-2" />}
-            <span>{text}</span>
+        <div className={`flex items-center gap-2 text-[12.5px] ${met ? 'text-emerald-700' : 'text-slate-500'}`}>
+            {met ? <FaCheck size={11} /> : <span aria-hidden="true" className="w-[13px] text-center">·</span>}{text}
         </div>
     );
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 mt-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+        <div className="space-y-1">
             <Requirement text="Мінімум 8 символів" met={checks.length} />
             <Requirement text="Містить хоча б одну цифру" met={checks.number} />
             <Requirement text="Містить спецсимвол (!@#...)" met={checks.specialChar} />
@@ -179,164 +186,77 @@ export default function AuthPage() {
   
   if (isLoading && !error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-         <img src={logoImg} alt="Loading..." className="w-16 h-16 object-contain animate-pulse drop-shadow-lg" />
+      <div className="min-h-[100dvh] flex items-center justify-center app-bg">
+         <img src={logoImg} alt="Завантаження" className="w-14 h-14 object-contain animate-pulse" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 font-sans flex items-center justify-center p-4">
-      
-      {/* --- ВИПРАВЛЕННЯ ТУТ --- */}
-      {/* Додано overflow-visible, щоб логотип міг виступати за межі */}
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 relative overflow-visible">
-        
-        {/* ХЕДЕР: ПРИБРАНО клас 'overflow-hidden', додано rounded-t-2xl */}
-        <div className="h-40 bg-gradient-to-br from-slate-800 to-blue-900 flex items-center justify-center relative rounded-t-2xl">
-            {/* Декоративні елементи тепер всередині свого контейнера з overflow-hidden, щоб не вилазили */}
-            <div className="absolute top-0 left-0 w-full h-full overflow-hidden rounded-t-2xl">
-                <div className="absolute top-0 left-0 w-full h-full opacity-10 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
-            </div>
-            
-            {/* ЛОГОТИП: Тепер він не буде обрізатися */}
-            <div className="w-24 h-24 bg-white rounded-2xl flex items-center justify-center shadow-2xl absolute -bottom-12 border-4 border-white z-10 transform rotate-3 transition-transform hover:rotate-0">
-                <img 
-                    src={logoImg} 
-                    alt="K-Core Logo" 
-                    className="w-16 h-16 object-contain filter drop-shadow-md" 
-                />
-            </div>
+    <div className="min-h-[100dvh] bg-white text-slate-800 grid lg:grid-cols-2">
+      {/* Ліва половина — лише на комп'ютері */}
+      <aside className="hidden lg:flex flex-col justify-center items-center bg-indigo-50 px-12">
+        <div className="w-full max-w-[420px]">
+          <div className="flex items-center gap-3">
+            <img src={logoImg} alt="" className="w-10 h-10 object-contain" />
+            <span className="text-[25px] font-bold tracking-[-0.03em] text-slate-900">K-Core</span>
+          </div>
+          <SolarHouse className="w-full my-7" />
+          <p className="text-[27px] leading-tight font-bold tracking-[-0.03em] text-slate-900">Сонячні станції</p>
+          <p className="mt-2 text-[14.5px] text-slate-600">Продажі, матеріали та монтаж в одному просторі</p>
         </div>
-        
-        <div className="p-8 pt-16"> 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={isSignIn ? "signIn" : "signUp"}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.5, ease: "easeInOut" }}
-              className="w-full"
-            >
-              <h2 className="text-3xl font-bold text-slate-800 mb-2 text-center tracking-tight">
-                {isSignIn ? "Kairos-Core System" : "Реєстрація"}
-              </h2>
-              <p className="text-sm text-slate-500 mb-8 text-center">
-                {isSignIn ? "Увійдіть, щоб керувати енергією" : "Приєднуйтесь до платформи майбутнього"}
-              </p>
+      </aside>
 
-              {linkNote && isSignIn && !error && !successMessage && (
-                <div className="bg-amber-50 border-l-4 border-amber-500 text-amber-800 px-4 py-3 rounded-r-lg mb-6 text-sm font-medium">
-                  {linkNote}
-                </div>
-              )}
+      <main className="flex flex-col justify-center items-center px-5 py-8">
+        <div className="w-full max-w-[400px]">
+          <img src={logoImg} alt="K-Core" className="lg:hidden w-12 h-12 object-contain mb-5" />
+          <h1 className={T.h1}>{isSignIn ? 'Вхід у K-Core' : 'Реєстрація'}</h1>
 
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-                  className="bg-red-50 border-l-4 border-red-500 text-red-700 px-4 py-3 rounded-r-lg mb-6 text-sm font-medium shadow-sm"
-                >
-                  {error}
-                </motion.div>
-              )}
-              
-              {successMessage && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-                  className="bg-emerald-50 border-l-4 border-emerald-500 text-emerald-700 px-4 py-3 rounded-r-lg mb-6 text-sm font-medium shadow-sm"
-                >
-                  {successMessage}
-                </motion.div>
-              )}
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            {linkNote && isSignIn && !error && !successMessage && <Note tone="warn">{linkNote}</Note>}
+            {error && <Note tone="bad">{error}</Note>}
+            {successMessage && <Note tone="ok">{successMessage}</Note>}
 
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {!isSignIn && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <InputField name="firstName" type="text" placeholder="Ім'я" value={formData.firstName} onChange={handleChange} icon={<FaUser />} disabled={isLoading}/>
-                    <InputField name="lastName" type="text" placeholder="Прізвище" value={formData.lastName} onChange={handleChange} icon={<FaUser />} disabled={isLoading}/>
-                  </div>
-                )}
+            {!isSignIn && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <InputField label="Ім'я" name="firstName" type="text" autoComplete="given-name" value={formData.firstName} onChange={handleChange} disabled={isLoading} />
+                <InputField label="Прізвище" name="lastName" type="text" autoComplete="family-name" value={formData.lastName} onChange={handleChange} disabled={isLoading} />
+              </div>
+            )}
 
-                <InputField name="email" type="email" placeholder="Електронна пошта" value={formData.email} onChange={handleChange} icon={<FaEnvelope />} disabled={isLoading}/>
-                
-                <div className="relative">
-                  <InputField name="password" type={showPassword ? "text" : "password"} placeholder="Пароль" value={formData.password} onChange={handleChange} icon={<FaLock />} disabled={isLoading} minLength={8}/>
-                  <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors focus:outline-none">
-                    {showPassword ? <FaEyeSlash /> : <FaEye />}
-                  </button>
-                </div>
+            <InputField label="Електронна пошта" name="email" type="email" autoComplete="email" value={formData.email} onChange={handleChange} disabled={isLoading} />
+            <InputField label="Пароль" name="password" type={showPassword ? 'text' : 'password'} autoComplete={isSignIn ? 'current-password' : 'new-password'} value={formData.password} onChange={handleChange} disabled={isLoading} minLength={8}>
+              <Eye on={showPassword} onClick={() => setShowPassword(!showPassword)} />
+            </InputField>
 
-                {!isSignIn && (
-                   <>
-                    <div className="relative">
-                        <InputField name="confirmPassword" type={showConfirmPassword ? "text" : "password"} placeholder="Підтвердити пароль" value={formData.confirmPassword} onChange={handleChange} icon={<FaLock />} disabled={isLoading} minLength={8}/>
-                        <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors focus:outline-none">
-                            {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
-                        </button>
-                    </div>
-                    <PasswordPolicy password={formData.password} />
-                   </>
-                )}
+            {!isSignIn && (
+              <>
+                <InputField label="Пароль ще раз" name="confirmPassword" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" value={formData.confirmPassword} onChange={handleChange} disabled={isLoading} minLength={8}>
+                  <Eye on={showConfirmPassword} onClick={() => setShowConfirmPassword(!showConfirmPassword)} />
+                </InputField>
+                <PasswordPolicy password={formData.password} />
+              </>
+            )}
 
-                 {isSignIn && (
-                    <div className="flex items-center justify-between">
-                       <label className="flex items-center text-sm text-slate-600 cursor-pointer hover:text-slate-800 transition-colors">
-                           <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-                           <span className="ml-2">Запам'ятати мене</span>
-                       </label>
-                    </div>
-                 )}
+            {isSignIn && (
+              <label className="flex items-center gap-2.5 min-h-[32px] w-fit text-[13.5px] text-slate-700 cursor-pointer">
+                <input type="checkbox" className="h-4 w-4 accent-indigo-600" /> Запам'ятати мене
+              </label>
+            )}
 
-                <motion.button 
-                    whileHover={{ scale: 1.02, y: -2 }} 
-                    whileTap={{ scale: 0.98, y: 0 }} 
-                    type="submit" 
-                    disabled={isLoading} 
-                    className="w-full px-6 py-3.5 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 disabled:from-slate-400 disabled:to-slate-500 text-white rounded-lg font-bold transition-all duration-300 shadow-lg hover:shadow-blue-500/30 text-base tracking-wider flex items-center justify-center space-x-3 mt-6"
-                >
-                  {isLoading ? (
-                    <>
-                      <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                      <span>ОБРОБКА...</span>
-                    </>
-                  ) : (
-                    isSignIn ? (
-                      <>
-                        <FaSignInAlt />
-                        <span>УВІЙТИ</span>
-                      </>
-                    ) : (
-                      <>
-                        <FaUserPlus />
-                        <span>СТВОРИТИ АКАУНТ</span>
-                      </>
-                    )
-                  )}
-                </motion.button>
-              </form>
-            </motion.div>
-          </AnimatePresence>
-          
-          <div className="mt-8 text-center">
-              <span className="text-sm text-slate-500">
-                {isSignIn ? 'Вперше тут?' : 'Вже маєте акаунт?'}
-              </span>
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={toggleMode}
-                disabled={isLoading}
-                className="ml-2 text-sm font-semibold text-blue-600 hover:text-blue-800 transition-colors focus:outline-none"
-              >
-                {isSignIn ? 'Зареєструватись' : 'Увійти в систему'}
-              </motion.button>
-           </div>
+            <Btn type="submit" variant="accent" size="lg" className="w-full" disabled={isLoading} icon={isLoading ? undefined : isSignIn ? FaArrowRight : FaUserPlus}>
+              {isLoading ? <><Spinner /> Зачекайте…</> : isSignIn ? 'Увійти' : 'Створити акаунт'}
+            </Btn>
+          </form>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-[13.5px] text-slate-500">
+            {isSignIn ? 'Вперше тут?' : 'Вже маєте акаунт?'}
+            <button type="button" onClick={toggleMode} disabled={isLoading} className={`${T.link} min-h-[36px]`}>
+              {isSignIn ? 'Зареєструватися' : 'Увійти'}
+            </button>
+          </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

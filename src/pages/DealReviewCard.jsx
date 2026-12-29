@@ -9,10 +9,10 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaClipboardCheck, FaCog, FaCheck, FaTimes } from 'react-icons/fa';
+import { FaClipboardCheck, FaCog, FaCheck, FaTimes } from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
-import { T, Btn, useToast, humanError } from '../ui';
+import { Dots, glue, T, Btn, useToast, humanError } from '../ui';
 import { getStageGroupLabel } from '../domain/stages';
 import { confirmActivity } from '../domain/pipeline';
 
@@ -87,8 +87,8 @@ export default function DealReviewCard() {
 
     return (
         <div className={T.card}>
-            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                <h3 className="text-[14px] font-bold text-slate-900 inline-flex items-center gap-2">
+            <div className="px-4 py-2.5 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2">
                     <FaClipboardCheck size={12} className="text-indigo-500" /> Мої угоди на перегляд
                 </h3>
                 <span className="flex items-center gap-1">
@@ -102,7 +102,7 @@ export default function DealReviewCard() {
 
             {/* Налаштування — тут же, без окремого вікна */}
             {draft && (
-                <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70 space-y-2.5 text-[12.5px]">
+                <div className="px-5 py-3.5 border-b border-slate-200/80 bg-slate-50/70 space-y-2.5 text-[12.5px]">
                     <label className="flex items-center gap-2 font-semibold text-slate-700">
                         <input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} />
                         Нагадувати переглянути угоди
@@ -111,7 +111,7 @@ export default function DealReviewCard() {
                         <div className="flex flex-wrap items-center gap-1.5">
                             {[{ v: 'daily', l: 'Щодня' }, { v: 'weekly', l: 'Щотижня' }].map(f => (
                                 <button key={f.v} type="button" onClick={() => setDraft(d => ({ ...d, frequency: f.v }))}
-                                    className={`h-8 px-2.5 rounded-lg border font-semibold ${draft.frequency === f.v ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>{f.l}</button>
+                                    className={`h-8 px-2.5 rounded-lg border font-semibold ${draft.frequency === f.v ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'}`}>{f.l}</button>
                             ))}
                             {draft.frequency === 'weekly' && (
                                 <select value={draft.weekday} onChange={e => setDraft(d => ({ ...d, weekday: Number(e.target.value) }))} className="h-8 px-2 rounded-lg border border-slate-200 bg-white">
@@ -145,14 +145,14 @@ export default function DealReviewCard() {
             ) : list.length === 0 ? (
                 <p className="px-4 py-5 text-[13px] text-slate-400 text-center">Усі ваші угоди в русі</p>
             ) : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-slate-200/70">
                     {list.slice(0, limit).map(({ r, why }) => (
                         <li key={r.custom_id} className="flex items-center gap-2 pr-3 hover:bg-slate-50">
                             <a href={`#/project/${r.custom_id}`} className="block min-w-0 flex-1 pl-4 py-2.5">
                                 <div className="text-[13px] font-semibold text-slate-800 leading-snug break-words">
-                                    <span className="font-mono text-[11px] text-slate-400 mr-1">СЕС-{r.custom_id}</span>{r.name || 'без назви'}
+                                    {glue(r.name) || 'без назви'}
                                 </div>
-                                <div className="text-[11.5px] text-slate-500 leading-snug">{getStageGroupLabel(r.workflow_stage)} · <span className="text-amber-700">{why.join(', ')}</span></div>
+                                <div className="text-[12px] text-slate-500 leading-snug"><Dots items={[`СЕС-${r.custom_id}`, getStageGroupLabel(r.workflow_stage), <span className="text-amber-700">{glue(why.join(', '))}</span>]} /></div>
                             </a>
                             {(r.idle_days ?? 0) > settings.stale_days && (
                                 <Btn size="sm" variant="softOk" icon={FaCheck} onClick={() => workGoes(r)} className="flex-shrink-0">Робота йде</Btn>
@@ -162,11 +162,11 @@ export default function DealReviewCard() {
                 </ul>
             )}
             {list.length > limit && (
-                <button type="button" onClick={() => setLimit(l => l + 10)} className="w-full py-2 border-t border-slate-100 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
+                <button type="button" onClick={() => setLimit(l => l + 10)} className="w-full py-2 border-t border-slate-200/80 text-[12.5px] font-semibold text-indigo-600 hover:bg-slate-50">
                     Показати ще {list.length - limit}
                 </button>
             )}
-            <div className="px-4 py-2 border-t border-slate-100 text-[11.5px] text-slate-400">Бот нагадує: {scheduleText}</div>
+            <div className="px-4 py-2 border-t border-slate-200/80 text-[11.5px] text-slate-400">Бот нагадує: {scheduleText}</div>
         </div>
     );
 }

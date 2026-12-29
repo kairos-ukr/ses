@@ -1,582 +1,369 @@
 // =====================================================================
-//  K-CORE · Ліди — облік з першого дзвінка (етап 4, п.15)
+//  K-CORE · Ліди — таблиця всіх заявок (власник 25.12.2026)
 //
-//  Звернення живе тут, поки не стане об'єктом: хто, звідки дізнався,
-//  що хоче, хто веде і коли наступний контакт. «Створити об'єкт» одним
-//  кроком знаходить клієнта за телефоном (або створює нового) і заводить
-//  об'єкт на етапі «Заміри» (функція бази convert_lead).
+//  Вкладки: Усі · Нові · Мої · Давні · Архів. Список поділено за тим, що
+//  зробити: подзвонити, створити об'єкт, взяти в роботу, заплановано
+//  (domain/leads → WORK_GROUPS). Цифри за період — лише в «Підсумку»:
+//  планку показників угорі власник прибрав 25.12.
+//  Натиснули рядок — екран клієнта /leads/:id (pages/leads/LeadPage).
 //
-//  Заявки з сайту приходять самі (db/2026-10_site_leads.sql) без
-//  відповідального: їх бачать усі, хто має «Ліди», і будь-хто може
-//  «Взяти в роботу» — хто перший, того й лід. Фото й документи ліда —
-//  на Google Диску (LeadFiles), при «Створити об'єкт» переходять в об'єкт.
+//  «Давні» — ніхто не взяв понад 7 днів: не заважають свіжим, їх можна
+//  роздати людям або закрити кілька одразу з причиною.
+//  Хто бачить: свої та вільні — кожен; усіх — «Доступи» → «Ліди: усі».
+//  Заявки з сайту приходять самі (db/2026-10_site_leads.sql).
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FaPlus, FaPhone, FaArrowRight, FaFunnelDollar, FaHardHat, FaExternalLinkAlt, FaUserCheck } from 'react-icons/fa';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { FaArrowLeft, FaCalendarAlt, FaChartBar, FaCheck, FaFunnelDollar, FaHardHat, FaPhoneAlt, FaPlus, FaTimes, FaUserCheck } from './ui/icons';
 
 import Layout from './Layout';
+import useNewParam from './ui/useNewParam';
+import { phoneText } from './ui/CallLink';
 import { supabase } from './supabaseClient';
 import { useAuth } from './AuthProvider';
-import {
-    T, Btn, Chip, Field, Tip, Drawer, Picker, SearchInput, Skeleton, EmptyState, Person,
-    useToast, useConfirm, humanError,
-} from './ui';
-import {
-    LEAD_STATUSES, ACTIVE_LEAD_STATUSES, getLeadStatus, isLeadActive, isLeadFree, leadAdLabel, LEAD_SOURCES, getLeadSourceLabel, phoneKey,
-} from './domain/leads';
-import { getLostReasonLabel } from './domain/objects';
+import { Dots, T, Btn, Drawer, IconBtn, Person, SearchInput, Skeleton, EmptyState, useToast, humanError } from './ui';
+import { WORK_GROUPS, getLeadStatus, inView, isLeadActive, lastVersion, leadNow, leadStep, leadWants, phoneKey, sortLeads, waitText, workGroup } from './domain/leads';
+import { formatMoney, getLostReasonLabel } from './domain/objects';
 import { daysSince } from './domain/pipeline';
 import { fetchAll } from './utils/fetchAll';
-import { hasLeadTaking } from './utils/features';
-import { WORKFLOW_UPLOADER_URL } from './utils/workflowUpload';
+import { hasLeadDetails } from './utils/features';
 import LostReasonPicker from './LostReasonPicker';
-import LeadFiles from './LeadFiles';
-
-const isoDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); };
-const fmt = (d) => (d ? new Date(d).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' }) : '');
-const fmtTime = (d) => (d ? new Date(d).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+import LeadSummary from './pages/leads/LeadSummary';
+import LeadFields, { formOf } from './pages/leads/LeadFields';
+import { PathMini } from './pages/leads/LeadPath';
+import { addDays, allEvents, allLeads, canSeeLead, closeLeads, giveLeads, loadPeople, rememberOrder, saveLead, takeLead } from './pages/leads/leadsData';
+import { offersBrief } from './pages/offers/kpApi';
 
 const VIEWS = [
-    { key: 'active', label: 'Активні', test: l => isLeadActive(l.status) },
-    { key: 'free', label: 'Вільні', test: isLeadFree },
-    { key: 'due', label: 'Зв\'язатись', test: l => isLeadActive(l.status) && l.next_action_at && l.next_action_at <= addDays(0) },
-    { key: 'new', label: 'Нові', test: l => l.status === 'new' },
-    { key: 'contacted', label: 'Зв\'язались', test: l => l.status === 'contacted' },
-    { key: 'measure', label: 'Заміри', test: l => l.status === 'measure' },
-    { key: 'converted', label: 'Стали об\'єктами', test: l => l.status === 'converted' },
-    { key: 'lost', label: 'Відмови', test: l => l.status === 'lost' },
-    { key: 'all', label: 'Усі', test: () => true },
+    { key: 'all', label: 'Усі' },
+    { key: 'new', label: 'Нові' },
+    { key: 'mine', label: 'Мої' },
+    { key: 'old', label: 'Давні', tip: 'Ніхто не взяв понад 7 днів' },
+    { key: 'archive', label: 'Архів' },
 ];
+// Відкриваються посиланнями із «Сьогодні»
+const EXTRA = [{ key: 'free', label: 'Вільні' }, { key: 'call', label: 'Подзвонити сьогодні' }];
+const OLD_LINKS = { due: 'call', later: 'all', converted: 'archive', lost: 'archive' };
+const GROUPED = ['all', 'mine'];
+const GROUP_ICON = { call: FaPhoneAlt, ready: FaHardHat, take: FaUserCheck, plan: FaCalendarAlt };
+const COLS = 'xl:grid-cols-[minmax(0,1fr)_132px_124px_104px_minmax(0,150px)_148px]';
+const TEXT = { danger: 'font-semibold text-rose-700', warn: 'font-semibold text-amber-700', ok: 'font-semibold text-emerald-700' };
 
-const STATIONS = ['Мережева', 'Гібридна', 'Автономна', 'Інвертор + АКБ'];
+const fmt = (d) => (d ? new Date(d).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' }) : '');
 
-const emptyLead = (me) => ({
-    contact_name: '', phone: '', place: '', source: '', request: '', capacity_kw: '', station_type: '',
-    status: 'new', first_contact_at: addDays(0), next_action_at: addDays(1),
-    responsible_emp_id: me ?? '', notes: '', lost_reason: '', lost_comment: '',
-});
-
-/** Коли наступний контакт: «сьогодні», «прострочено 3 дн», «18.10» */
-const nextLabel = (d) => {
-    if (!d) return null;
-    const today = addDays(0);
-    if (d === today) return { text: 'сьогодні', tone: 'warn' };
-    if (d < today) return { text: `прострочено ${daysSince(d)} дн`, tone: 'danger' };
-    if (d === addDays(1)) return { text: 'завтра', tone: 'neutral' };
-    return { text: fmt(d), tone: 'neutral' };
+/** Коли дзвонити або чим закінчилось */
+const nextOf = (l, group, today) => {
+    if (l.status === 'converted') return { text: fmt(l.converted_at) };
+    if (l.status === 'lost') return { text: [getLostReasonLabel(l.lost_reason).toLowerCase(), fmt(l.lost_at)].filter(Boolean).join(', ') };
+    if (group === 'ready') return { text: "створити об'єкт", tone: 'ok' };
+    const d = l.next_action_at;
+    if (!d) return { text: 'вказати дзвінок', tone: 'warn' };
+    if (d < today) return { text: `прострочено ${waitText(daysSince(`${d}T00:00:00`) * 24)}`, tone: 'danger' };
+    if (d === today) return { text: 'сьогодні', tone: 'warn', call: true };
+    return { text: d === addDays(1) ? 'завтра' : fmt(`${d}T12:00:00`), call: true };
 };
 
 export default function LeadsPage() {
     const navigate = useNavigate();
     const toast = useToast();
-    const confirm = useConfirm();
-    const { employee, user, can, canAll } = useAuth();
+    const { employee, can, canAll } = useAuth();
     const me = employee?.custom_id ?? null;
-    // Доступи → «Ліди»: «лише свої» — де людина відповідальна
-    const leadsAll = canAll('leads');
-    const canAddLead = can('leads', 'add');
-    const canEditLead = can('leads', 'edit');
+    const leadsAll = canAll('leads');       // Доступи → «Ліди»: усі чи лише свої
+    const canEdit = can('leads', 'edit');
+    const canTake = canEdit && me != null;
+    const showMoney = can('offers');
     const [params, setParams] = useSearchParams();
-    const view = VIEWS.some(v => v.key === params.get('v')) ? params.get('v') : 'active';
+    const asked = OLD_LINKS[params.get('v')] || params.get('v');
+    const view = [...VIEWS, ...EXTRA].some(x => x.key === asked) ? asked : 'all';
+    const tab = params.get('t') === 'summary' ? 'summary' : 'work';
+    const who = params.get('who') || '';
+    const search = params.get('q') || '';
+    const today = addDays(0);
 
     const [leads, setLeads] = useState([]);
     const [employees, setEmployees] = useState([]);
+    const [events, setEvents] = useState([]);
+    const [offers, setOffers] = useState({ versions: new Map(), drafts: new Set() });
     const [clients, setClients] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState('');
-    const [onlyMine, setOnlyMine] = useState(false);
+    const [withDetails, setWithDetails] = useState(false);
 
-    const [form, setForm] = useState(null);       // відкрита картка ліда (новий або наявний)
-    const [lostOpen, setLostOpen] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [takingId, setTakingId] = useState(null);
-    const [hasTaking, setHasTaking] = useState(false);
-    const canTake = canEditLead && me != null;
-
-    useEffect(() => { hasLeadTaking().then(setHasTaking); }, []);
+    const [form, setForm] = useState(null);         // новий лід
+    const [busy, setBusy] = useState(false);
+    const [picking, setPicking] = useState(null);   // Set — вибираємо кілька вільних
+    const [giveTo, setGiveTo] = useState('');
+    const [closing, setClosing] = useState(null);   // { reason, comment } — закрити вибрані
+    const [limit, setLimit] = useState(60);
+    useNewParam(() => setForm(formOf(null, me)), { ready: !loading, allowed: can('leads', 'add') });
 
     const load = useCallback(async () => {
-        setLoading(true);
         try {
-            const [rows, em, cl] = await Promise.all([
-                fetchAll(() => supabase.from('leads').select('*').order('created_at', { ascending: false })),
-                supabase.from('employees').select('custom_id, name').order('name'),
-                fetchAll(() => supabase.from('clients').select('custom_id, name, phone').order('custom_id')),
-            ]);
-            setLeads(rows);
-            setEmployees(em.data || []);
-            setClients(cl);
-        } catch (e) {
-            toast(humanError(e), 'error');
-        } finally {
-            setLoading(false);
-        }
+            const [rows, people, ev, of] = await Promise.all([allLeads(), loadPeople(), allEvents().catch(() => []), offersBrief().catch(() => null)]);
+            setLeads(rows); setEmployees(people); setEvents(ev);
+            if (of) setOffers(of);
+        } catch (e) { toast(humanError(e), 'error'); } finally { setLoading(false); }
     }, [toast]);
+    useEffect(() => { load(); hasLeadDetails().then(setWithDetails); }, [load]);
 
-    useEffect(() => { load(); }, [load]);
+    // Для «такий телефон уже є» — лише коли додають нового
+    const adding = !!form;
+    useEffect(() => {
+        if (adding && !clients.length) fetchAll(() => supabase.from('clients').select('custom_id, name, phone').order('custom_id')).then(setClients).catch(() => { });
+    }, [adding]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const empName = useCallback((id) => employees.find(e => e.custom_id === Number(id))?.name || null, [employees]);
+    const visible = useMemo(() => leads.filter(l => canSeeLead(l, { leadsAll, me })), [leads, leadsAll, me]);
+    const versionsOf = useCallback((id) => offers.versions.get(Number(id)) || [], [offers]);
+    const callsOf = useMemo(() => {
+        const m = new Map();
+        events.forEach(e => { if (!m.has(e.lead_id)) m.set(e.lead_id, []); m.get(e.lead_id).push(e); });
+        return (id) => m.get(id) || [];
+    }, [events]);
 
-    const searched = useMemo(() => {
+    const ctx = useMemo(() => ({ me, today }), [me, today]);
+    const byWho = useMemo(() => visible.filter(l => !who || String(l.responsible_emp_id) === who), [visible, who]);
+    const counts = useMemo(() => Object.fromEntries([...VIEWS, ...EXTRA].map(x => [x.key, byWho.filter(l => inView(l, x.key, ctx)).length])), [byWho, ctx]);
+
+    // Пошук дивиться всюди — і в давніх, і в архіві
+    const rows = useMemo(() => {
         const q = search.trim().toLowerCase();
-        const qPhone = phoneKey(search) || search.replace(/\D/g, '');
-        // Вільні (ще ніхто не веде) бачать усі — щоб хтось їх узяв
-        return leads.filter(l => ((!onlyMine && (leadsAll || l.responsible_emp_id == null)) || l.responsible_emp_id === me) && (!q
-            || [l.contact_name, l.place, l.request, l.notes].some(v => (v || '').toLowerCase().includes(q))
-            || (qPhone.length >= 4 && (l.phone || '').replace(/\D/g, '').includes(qPhone))));
-    }, [leads, search, onlyMine, me, leadsAll]);
+        const digits = search.replace(/\D/g, '');
+        const list = q
+            ? byWho.filter(l => [l.contact_name, l.place, l.request, l.notes].some(v => (v || '').toLowerCase().includes(q)) || (digits.length >= 4 && (l.phone || '').replace(/\D/g, '').includes(digits.slice(-9))))
+            : byWho.filter(l => inView(l, view, ctx));
+        return sortLeads(list, { today, versionsOf });
+    }, [byWho, search, view, ctx, today, versionsOf]);
 
-    const visible = useMemo(() => {
-        const v = VIEWS.find(x => x.key === view) || VIEWS[0];
-        return searched.filter(v.test).sort((a, b) => {
-            // Спершу ті, з ким треба зв'язатись раніше; без дати — у кінці
-            const an = a.next_action_at || '9999', bn = b.next_action_at || '9999';
-            if (isLeadActive(a.status) && an !== bn) return an < bn ? -1 : 1;
-            return new Date(b.created_at) - new Date(a.created_at);
-        });
-    }, [searched, view]);
+    const setParam = useCallback((patch) => {
+        setParams(p => { const n = new URLSearchParams(p); Object.entries(patch).forEach(([k, v]) => (v ? n.set(k, v) : n.delete(k))); return n; }, { replace: true });
+    }, [setParams]);
+    const show = (key) => { setParam({ v: key === 'all' ? null : key, q: null }); setPicking(null); setClosing(null); setLimit(60); };
 
-    /* --- Показники --- */
-    const kpi = useMemo(() => {
-        const monthAgo = Date.now() - 30 * 86400000;
-        const recent = leads.filter(l => new Date(l.created_at).getTime() > monthAgo);
-        const closed = recent.filter(l => l.status === 'converted' || l.status === 'lost');
-        const converted = recent.filter(l => l.status === 'converted').length;
-        return {
-            active: leads.filter(l => isLeadActive(l.status)).length,
-            free: leads.filter(isLeadFree).length,
-            due: leads.filter(VIEWS.find(v => v.key === 'due').test).length,
-            month: recent.length,
-            converted,
-            rate: closed.length ? Math.round((converted / closed.length) * 100) : null,
-        };
-    }, [leads]);
+    // Хто веде заявки — для вибору людини
+    const workers = useMemo(() => employees.filter(e => e.custom_id !== me && leads.some(l => l.responsible_emp_id === e.custom_id && isLeadActive(l.status))), [employees, leads, me]);
 
-    /* --- Картка ліда --- */
-    const openNew = () => { setForm(emptyLead(me)); setLostOpen(false); };
-    const openLead = (l) => {
-        setForm({
-            ...emptyLead(me), ...l,
-            capacity_kw: l.capacity_kw ?? '', responsible_emp_id: l.responsible_emp_id ?? '',
-            next_action_at: l.next_action_at || '', source: l.source || '', station_type: l.station_type || '',
-        });
-        setLostOpen(l.status === 'lost');
+    const open = (l) => {
+        rememberOrder(rows.map(x => x.id), params.toString());
+        navigate(`/leads/${l.id}`);
     };
-    const setF = (patch) => setForm(f => ({ ...f, ...patch }));
+    const putRows = (list) => { const m = new Map(list.map(r => [r.id, r])); setLeads(prev => prev.map(l => m.get(l.id) || l)); };
 
-    // Такий телефон уже є серед клієнтів чи лідів
+    const take = async (l) => {
+        setBusy(true);
+        try {
+            const { row, taken } = await takeLead(l.id, me);
+            if (!row) { toast('Заявку не знайдено, оновіть сторінку', 'warning'); return; }
+            putRows([row]);
+            if (taken) { toast('Заявка у вас у роботі'); open(row); }
+            else toast(`Цю заявку вже веде ${empName(row.responsible_emp_id) || 'інший менеджер'}`, 'warning');
+        } catch (e) { toast(humanError(e), 'error'); } finally { setBusy(false); }
+    };
+
+    /* --- Кілька вільних одразу: віддати людині або закрити --- */
+    const canPick = canTake && !search.trim() && ['new', 'old', 'free'].includes(view) && rows.length > 1;
+    const togglePick = (id) => setPicking(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+    const bulk = async (fn, done) => {
+        setBusy(true);
+        try { const list = await fn(); putRows(list); setPicking(null); setClosing(null); toast(done(list.length)); }
+        catch (e) { toast(humanError(e), 'error'); } finally { setBusy(false); }
+    };
+    const give = () => {
+        const to = leadsAll ? Number(giveTo) : me;
+        return bulk(() => giveLeads([...picking], to), n => `${to === me ? 'Взято' : `Передано: ${empName(to)}`} · ${n}`);
+    };
+    const closePicked = () => {
+        if (!closing.reason) { setClosing(c => ({ ...c, error: 'Оберіть причину' })); return undefined; }
+        return bulk(() => closeLeads([...picking], closing), n => `Закрито заявок: ${n}`);
+    };
+
+    /* --- Новий лід --- */
     const dupes = useMemo(() => {
         const key = phoneKey(form?.phone);
         if (!key) return null;
-        const c = clients.find(x => phoneKey(x.phone) === key);
-        const l = leads.find(x => x.id !== form.id && phoneKey(x.phone) === key);
-        return (c || l) ? { client: c, lead: l } : null;
-    }, [form?.phone, form?.id, clients, leads]);
-
-    // Хто і коли взяв у роботу: призначили людину (або іншу) — з цієї миті; зняли — лід знову вільний
-    const takingOf = (f, resp) => {
-        if (!hasTaking) return {};
-        if (resp == null) return { taken_at: null, taken_by: null };
-        const before = f.id ? leads.find(x => x.id === f.id) : null;
-        return (before?.responsible_emp_id ?? null) !== resp || !f.taken_at
-            ? { taken_at: new Date().toISOString(), taken_by: resp } : {};
-    };
-
-    const payloadOf = (f) => ({
-        ...takingOf(f, f.responsible_emp_id === '' ? null : Number(f.responsible_emp_id)),
-        contact_name: f.contact_name.trim(),
-        phone: (f.phone || '').trim() || null,
-        place: (f.place || '').trim() || null,
-        source: f.source || null,
-        request: (f.request || '').trim() || null,
-        capacity_kw: f.capacity_kw === '' ? null : Number(f.capacity_kw),
-        station_type: f.station_type || null,
-        status: f.status,
-        first_contact_at: f.first_contact_at || addDays(0),
-        next_action_at: f.next_action_at || null,
-        responsible_emp_id: f.responsible_emp_id === '' ? null : Number(f.responsible_emp_id),
-        notes: (f.notes || '').trim() || null,
-        lost_reason: f.status === 'lost' ? f.lost_reason : null,
-        lost_comment: f.status === 'lost' ? ((f.lost_comment || '').trim() || null) : null,
-        lost_at: f.status === 'lost' ? (f.lost_at || new Date().toISOString()) : null,
-    });
-
-    const save = async (f = form) => {
-        if (!f.contact_name.trim()) { toast('Вкажіть, хто звернувся', 'error'); return null; }
-        if (f.status === 'lost' && !f.lost_reason) { toast('Оберіть причину відмови', 'error'); return null; }
-        setSaving(true);
+        const c = clients.find(x => phoneKey(x.phone) === key), l = leads.find(x => phoneKey(x.phone) === key);
+        return c || l ? { c, l } : null;
+    }, [form?.phone, clients, leads]);
+    const saveNew = async () => {
+        if (!form.contact_name.trim()) { toast('Вкажіть, хто звернувся', 'error'); return; }
+        setBusy(true);
         try {
-            const payload = payloadOf(f);
-            const { data, error } = f.id
-                ? await supabase.from('leads').update(payload).eq('id', f.id).select().single()
-                : await supabase.from('leads').insert({ ...payload, created_by: employee?.id || null }).select().single();
-            if (error) throw error;
-            setLeads(prev => (f.id ? prev.map(l => (l.id === data.id ? data : l)) : [data, ...prev]));
-            return data;
-        } catch (e) {
-            toast(humanError(e), 'error');
-            return null;
-        } finally {
-            setSaving(false);
-        }
+            const row = await saveLead(null, form, withDetails, employee?.id);
+            setLeads(prev => [row, ...prev]); setForm(null); toast('Лід додано'); navigate(`/leads/${row.id}`);
+        } catch (e) { toast(humanError(e), 'error'); } finally { setBusy(false); }
     };
 
-    const saveAndClose = async () => {
-        const saved = await save();
-        if (saved) { toast(form.id ? 'Лід збережено' : 'Лід додано'); setForm(null); }
-    };
-
-    const convert = async () => {
-        const ok = await confirm({
-            title: 'Створити об\'єкт?',
-            message: `«${form.contact_name}» стане клієнтом, і для нього з'явиться об'єкт на етапі «Заміри».${dupes?.client ? ` Телефон уже є в клієнта «${dupes.client.name}» — об'єкт буде в нього.` : ''}`,
-            confirmLabel: 'Створити',
-        });
-        if (!ok) return;
-        // Вільний лід, з якого роблять об'єкт, бере той, хто робить
-        const saved = await save(form.responsible_emp_id === '' && me != null ? { ...form, responsible_emp_id: me } : form);
-        if (!saved) return;
-        setSaving(true);
-        const { data: instId, error } = await supabase.rpc('convert_lead', {
-            p_lead_id: saved.id, p_client_id: null, p_creator_email: user?.email || null,
-        });
-        setSaving(false);
-        if (error) { toast(humanError(error), 'error'); return; }
-        // Сервер документів одразу переносить папку ліда (фото, документи) в папку об'єкта
-        fetch(`${WORKFLOW_UPLOADER_URL}/documents/${instId}`).catch(() => { });
-        setForm(null);
-        toast(`Створено об'єкт СЕС-${instId}`, 'success', { label: 'Відкрити', onClick: () => navigate(`/project/${instId}`) });
-        load();
-    };
-
-    /* --- Взяти в роботу: хто перший — того й лід --- */
-    const take = async (l) => {
-        if (!canTake) return;
-        setTakingId(l.id);
-        try {
-            const patch = { responsible_emp_id: me, ...(hasTaking ? { taken_at: new Date().toISOString(), taken_by: me } : {}) };
-            const { data, error } = await supabase.from('leads').update(patch)
-                .eq('id', l.id).is('responsible_emp_id', null).select();
-            if (error) throw error;
-            let row = data?.[0];
-            if (!row) {
-                const { data: fresh } = await supabase.from('leads').select('*').eq('id', l.id).maybeSingle();
-                row = fresh;
-                toast(fresh?.responsible_emp_id ? `Цей лід уже в роботі: ${empName(fresh.responsible_emp_id) || 'інший працівник'}` : 'Лід не знайдено — оновіть сторінку', 'warning');
-            } else {
-                toast('Лід у вас у роботі');
-            }
-            if (!row) return;
-            setLeads(prev => prev.map(x => (x.id === row.id ? row : x)));
-            setForm(f => (f?.id === row.id
-                ? { ...f, responsible_emp_id: row.responsible_emp_id ?? '', taken_at: row.taken_at, taken_by: row.taken_by }
-                : f));
-        } catch (e) {
-            toast(humanError(e), 'error');
-        } finally {
-            setTakingId(null);
-        }
-    };
-
-    // Посилання зі сповіщення: /leads?lead=12 — одразу відкрити цей лід
+    // Посилання зі сповіщень і «Сьогодні»: /leads?lead=12
     const leadParam = params.get('lead');
-    useEffect(() => {
-        if (!leadParam || loading) return;
-        const l = leads.find(x => String(x.id) === leadParam);
-        if (l) openLead(l);
-        setParams(p => { const n = new URLSearchParams(p); n.delete('lead'); return n; }, { replace: true });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [leadParam, loading]);
+    if (leadParam && /^\d+$/.test(leadParam)) return <Navigate to={`/leads/${leadParam}`} replace />;
 
-    const savedLead = form?.id ? leads.find(x => x.id === form.id) : null;
+    const grouped = GROUPED.includes(view) && !search.trim();
+    const groupOf = (l) => workGroup(l, { today, versions: versionsOf(l.id) });
 
-    const switchView = (key) => setParams(key === 'active' ? {} : { v: key }, { replace: true });
+    const renderRow = (l) => {
+        const versions = versionsOf(l.id), calls = callsOf(l.id);
+        const now = leadNow(l, { calls, versions });
+        const nx = nextOf(l, groupOf(l), today);
+        const last = versions.find(v => v.acceptedAt) || lastVersion(versions);
+        const hasOffer = !!last || offers.drafts.has(l.id);
+        const free = isLeadActive(l.status) && l.responsible_emp_id == null;
+        const owner = empName(l.responsible_emp_id);
+        const checked = picking?.has(l.id);
+        const act = () => (picking && free ? togglePick(l.id) : open(l));
+        const wants = leadWants(l);
+        return (
+            <li key={l.id} className={checked ? 'bg-indigo-50' : ''}>
+                <div role="link" tabIndex={0} onClick={act} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) act(); }}
+                    className={`group grid grid-cols-[minmax(0,1fr)_auto] ${COLS} gap-x-4 gap-y-1.5 items-center px-4 sm:px-5 py-3 cursor-pointer transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:-outline-offset-2`}>
+                    <div className="order-1 xl:order-none min-w-0 flex items-start gap-3">
+                        {picking && free && <span className={`mt-0.5 w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 text-[12px] ${checked ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'border-slate-300 bg-white'}`}>{checked && <FaCheck size={11} />}</span>}
+                        <span className="min-w-0">
+                            <span className="block text-[15.5px] leading-snug font-semibold text-slate-900 break-words group-hover:text-indigo-700 transition-colors">{l.contact_name}</span>
+                            {wants && <span className="block text-[13px] leading-snug text-slate-600 break-words"><Dots text={wants} /></span>}
+                        </span>
+                    </div>
+                    <div className={`order-3 xl:order-none ${hasOffer ? '' : 'col-span-2 xl:col-span-1'}`}>
+                        {l.phone && (
+                            <a href={`tel:${String(l.phone).replace(/[^\d+]/g, '')}`} onClick={e => e.stopPropagation()} aria-label={`Подзвонити: ${l.contact_name}, ${phoneText(l.phone)}`}
+                                className="inline-flex items-center gap-2 min-h-[36px] xl:min-h-[28px] text-[14px] xl:text-[13.5px] font-medium text-slate-800 hover:text-indigo-700 hover:underline underline-offset-2 tabular-nums whitespace-nowrap">
+                                <FaPhoneAlt size={11} className="text-slate-400" />{phoneText(l.phone)}
+                            </a>
+                        )}
+                    </div>
+                    <div className={`order-5 xl:order-none flex flex-wrap xl:flex-col items-center xl:items-start gap-x-2.5 gap-y-1 ${owner ? '' : 'col-span-2 xl:col-span-1'}`}>
+                        <PathMini step={leadStep(l, { calls, versions })} lost={l.status === 'lost'} />
+                        <span className={`text-[13px] leading-tight ${free && TEXT[now.tone] ? TEXT[now.tone] : 'text-slate-700'}`}>{now.text}</span>
+                    </div>
+                    <div className={`order-4 xl:order-none text-[14px] leading-tight text-right xl:text-left tabular-nums ${hasOffer ? '' : 'hidden xl:block'}`}>
+                        {last ? (showMoney
+                            ? <><b className="text-slate-900">{formatMoney(last.total, last.currency)}</b>{versions.length > 1 && <span className="block text-[12px] text-slate-500">варіант {last.no}</span>}</>
+                            : <span className="text-[13px] text-slate-600">варіант {last.no}</span>)
+                            : hasOffer && <span className="text-[13px] text-slate-600">КП готується</span>}
+                    </div>
+                    <div className={`order-6 xl:order-none text-right xl:text-left ${owner ? '' : 'hidden xl:block'}`}>{owner && <Person name={owner} />}</div>
+                    <div className="order-2 xl:order-none min-w-0 max-w-[150px] self-start xl:self-center text-right xl:text-left" onClick={e => { if (free && canTake && !picking) e.stopPropagation(); }}>
+                        {free ? (canTake && !picking && <Btn icon={FaUserCheck} disabled={busy} onClick={() => take(l)}>Взяти</Btn>)
+                            : <span className={`text-[13.5px] leading-snug ${TEXT[nx.tone] || 'text-slate-700'}`}>{nx.call && !grouped && <span className="xl:hidden">дзвінок </span>}{nx.text}</span>}
+                    </div>
+                </div>
+            </li>
+        );
+    };
+
+    const extra = EXTRA.find(x => x.key === view);
+    const shown = rows.slice(0, limit);
+    const sections = grouped
+        ? WORK_GROUPS.map(g => ({ ...g, total: rows.filter(l => groupOf(l) === g.key).length, rows: shown.filter(l => groupOf(l) === g.key) })).filter(g => g.rows.length)
+        : [{ key: 'list', label: search.trim() ? 'Знайдено' : extra?.label, total: rows.length, rows: shown }];
+    const cols = ['Телефон', 'Де зараз', 'КП', 'Веде', view === 'archive' ? 'Чим закінчилось' : 'Дзвінок'];
 
     return (
         <Layout>
-            <div className="max-w-[1400px] mx-auto p-3 sm:p-6 space-y-4 text-slate-800">
-
-                <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight mr-auto">Ліди</h1>
-                    <SearchInput value={search} onChange={setSearch} placeholder="Ім'я, телефон, місто…" className="w-full sm:w-64 order-last sm:order-none" />
-                    {canAddLead && <Btn variant="accent" icon={FaPlus} onClick={openNew}>Новий лід</Btn>}
+            <div className="max-w-[1400px] mx-auto p-3 sm:px-7 sm:py-6 space-y-4 text-slate-800">
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="text-[24px] sm:text-[27px] leading-tight font-bold text-slate-900 tracking-[-0.03em] mr-auto">{tab === 'summary' ? 'Підсумок по лідах' : 'Ліди'}</h1>
+                    {tab === 'summary' ? <Btn icon={FaArrowLeft} onClick={() => setParam({ t: null })}>До списку</Btn> : <>
+                        <SearchInput value={search} onChange={v => setParam({ q: v || null })} placeholder="Ім'я, телефон, місто…" className="order-last sm:order-none w-full sm:w-64" />
+                        <Btn icon={FaChartBar} onClick={() => setParam({ t: 'summary' })}>Підсумок</Btn>
+                        {can('leads', 'add') && <Btn variant="accent" icon={FaPlus} onClick={() => setForm(formOf(null, me))}>Новий лід</Btn>}
+                    </>}
                 </div>
 
-                {/* Показники */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    {[
-                        kpi.free
-                            ? { label: 'Активні ліди', value: kpi.active, sub: `${kpi.free} ще ніхто не взяв`, tone: 'warn', to: 'free' }
-                            : { label: 'Активні ліди', value: kpi.active, sub: 'нові, зв\'язались, заміри', to: 'active' },
-                        { label: 'Зв\'язатись сьогодні', value: kpi.due, sub: 'з простроченими', tone: kpi.due ? 'warn' : null, to: 'due' },
-                        { label: 'Нових за 30 днів', value: kpi.month, sub: `${kpi.converted} стали об'єктами`, to: 'all' },
-                        {
-                            label: 'Конверсія за 30 днів', value: kpi.rate == null ? '—' : `${kpi.rate}%`, sub: 'з закритих: об\'єкт чи відмова',
-                            hint: 'Скільки лідів за останні 30 днів стали об\'єктами серед тих, по яких уже є результат (об\'єкт або відмова).',
-                        },
-                    ].map(k => (
-                        <div key={k.label}
-                            role={k.to ? 'link' : undefined} tabIndex={k.to ? 0 : undefined}
-                            onClick={() => k.to && switchView(k.to)}
-                            onKeyDown={e => { if (k.to && e.key === 'Enter') switchView(k.to); }}
-                            className={`${T.card} p-4 ${k.to ? 'cursor-pointer hover:shadow-md transition-shadow' : ''} ${k.tone === 'warn' ? 'border-amber-200 bg-amber-50/40' : ''}`}>
-                            <div className="text-[12.5px] font-semibold text-slate-500 flex items-center gap-1">{k.label}{k.hint && <Tip text={k.hint} width={300} />}</div>
-                            <div className={`mt-1 text-[26px] leading-none font-bold tabular-nums ${k.tone === 'warn' ? 'text-amber-700' : 'text-slate-900'}`}>{loading ? '…' : k.value}</div>
-                            <div className="mt-1.5 text-[12.5px] text-slate-500">{k.sub}</div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Вигляди */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                    {VIEWS.map(v => {
-                        const on = v.key === view;
-                        const n = searched.filter(v.test).length;
-                        return (
-                            <button key={v.key} type="button" onClick={() => switchView(v.key)}
-                                className={`flex-shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-semibold transition-colors
-                                    ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
-                                {v.label}<span className={`tabular-nums text-[11.5px] ${on ? 'text-indigo-200' : 'text-slate-400'}`}>{loading ? '' : n}</span>
-                            </button>
-                        );
-                    })}
-                    {me != null && (
-                        <button type="button" onClick={() => setOnlyMine(v => !v)}
-                            className={`flex-shrink-0 ml-1 h-8 px-3 rounded-full border text-[12.5px] font-semibold ${onlyMine ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
-                            Лише мої
-                        </button>
-                    )}
-                </div>
-
-                {/* Список */}
-                <div className={`${T.card} overflow-hidden`}>
-                    {loading ? <Skeleton rows={6} /> : visible.length === 0 ? (
-                        <EmptyState icon={FaFunnelDollar} title={leads.length ? 'За цим виглядом лідів немає' : 'Лідів ще немає'}
-                            hint={leads.length ? null : 'Додавайте кожне звернення: так буде видно, звідки приходять клієнти і скільки їх губиться до замірів.'}>
-                            {!leads.length && canAddLead && <Btn variant="accent" icon={FaPlus} onClick={openNew}>Новий лід</Btn>}
-                        </EmptyState>
-                    ) : (
-                        <ul className="divide-y divide-slate-100">
-                            {visible.map(l => {
-                                const st = getLeadStatus(l.status);
-                                const nx = isLeadActive(l.status) ? nextLabel(l.next_action_at) : null;
-                                const owner = empName(l.responsible_emp_id);
-                                const age = daysSince(l.first_contact_at);
-                                return (
-                                    <li key={l.id} onClick={() => openLead(l)}
-                                        className="px-4 py-3 grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)_auto] gap-x-4 gap-y-1.5 items-center cursor-pointer hover:bg-slate-50">
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[14px] font-semibold text-slate-900 sm:truncate">{l.contact_name}</span>
-                                                <Chip tone={st.tone}>{st.label}</Chip>
-                                            </div>
-                                            <div className="text-[12.5px] text-slate-500 sm:truncate">
-                                                {[l.phone, l.place, getLeadSourceLabel(l.source)].filter(Boolean).join(' · ')}
-                                            </div>
-                                        </div>
-                                        <div className="min-w-0 text-[12.5px]">
-                                            <div className="text-slate-700 truncate">
-                                                {[l.capacity_kw ? `${Number(l.capacity_kw)} кВт` : null, l.station_type, l.request].filter(Boolean).join(' · ') || <span className="text-slate-400">що хоче — не записано</span>}
-                                            </div>
-                                            <div className="text-slate-400">
-                                                {l.status === 'lost' ? `Відмова: ${getLostReasonLabel(l.lost_reason)}`
-                                                    : l.status === 'converted' ? `Об'єкт СЕС-${l.installation_custom_id} · ${fmt(l.converted_at)}`
-                                                        : `перший контакт ${age === 0 ? 'сьогодні' : `${age} дн тому`}`}
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-2 md:justify-end" onClick={e => e.stopPropagation()}>
-                                            {nx && <Chip tone={nx.tone}>{nx.text}</Chip>}
-                                            {owner && <Person name={owner} />}
-                                            {isLeadFree(l) && (canTake ? (
-                                                <Btn size="sm" variant="accent" icon={FaUserCheck} disabled={takingId === l.id} onClick={() => take(l)}>
-                                                    {takingId === l.id ? 'Беру…' : 'Взяти в роботу'}
-                                                </Btn>
-                                            ) : <Chip tone="warn">ніхто не взяв</Chip>)}
-                                            {l.phone && (
-                                                <a href={`tel:${l.phone}`} title={`Подзвонити: ${l.phone}`} aria-label="Подзвонити"
-                                                    className="w-9 h-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-slate-50">
-                                                    <FaPhone size={12} />
-                                                </a>
-                                            )}
-                                            {l.status === 'converted' && l.installation_custom_id ? (
-                                                <Btn size="sm" icon={FaArrowRight} onClick={() => navigate(`/project/${l.installation_custom_id}`)}>Об'єкт</Btn>
-                                            ) : null}
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
-                </div>
-            </div>
-
-            {/* Картка ліда */}
-            <Drawer
-                isOpen={!!form}
-                onClose={() => setForm(null)}
-                title={form?.id ? form.contact_name || 'Лід' : 'Новий лід'}
-                subtitle={form?.id ? `Перший контакт ${fmt(form.first_contact_at)} · ${getLeadSourceLabel(form.source)}` : null}
-                size="md"
-                onSubmit={() => { if (!saving && (form?.id ? canEditLead : canAddLead)) saveAndClose(); }}
-                submitHint="зберегти"
-                footer={form && <>
-                    {form.id && isLeadActive(form.status) && canEditLead && can('objects', 'add') && (
-                        <Btn variant="ok" icon={FaHardHat} onClick={convert} disabled={saving}>Створити об'єкт</Btn>
-                    )}
-                    <Btn variant="outline" onClick={() => setForm(null)}>{(form.id ? canEditLead : canAddLead) ? 'Скасувати' : 'Закрити'}</Btn>
-                    {(form.id ? canEditLead : canAddLead) && (
-                        <Btn variant="accent" onClick={saveAndClose} disabled={saving}>{saving ? 'Збереження…' : 'Зберегти'}</Btn>
-                    )}
-                </>}
-            >
-                {form && (
-                    <div className="space-y-4">
-                        {form.status === 'converted' && form.installation_custom_id && (
-                            <a href={`#/project/${form.installation_custom_id}`}
-                                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[13.5px] font-semibold text-emerald-800">
-                                Став об'єктом СЕС-{form.installation_custom_id} <FaExternalLinkAlt size={11} />
-                            </a>
-                        )}
-
-                        {isLeadFree(savedLead) && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200">
-                                <span className="text-[13.5px] font-semibold text-amber-900">Лід ще ніхто не взяв</span>
-                                {canTake && (
-                                    <Btn size="sm" variant="accent" icon={FaUserCheck} disabled={takingId === form.id} onClick={() => take(form)}>
-                                        {takingId === form.id ? 'Беру…' : 'Взяти в роботу'}
-                                    </Btn>
-                                )}
-                            </div>
-                        )}
-
-                        {form.source === 'site' && form.site_info && (
-                            <div className="text-[12.5px] text-slate-500">
-                                {[
-                                    `Заявка з сайту ${fmtTime(form.site_info.received_at || form.created_at)}`,
-                                    leadAdLabel(form) ? `реклама: ${leadAdLabel(form)}` : null,
-                                    form.site_info.repeats ? `повторних: ${form.site_info.repeats}` : null,
-                                ].filter(Boolean).join(' · ')}
-                            </div>
-                        )}
-
-                        {form.status !== 'converted' && (
-                            <div>
-                                <span className={`${T.label} block mb-1.5`}>Стан</span>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {LEAD_STATUSES.filter(s => ACTIVE_LEAD_STATUSES.includes(s.key)).map(s => (
-                                        <button key={s.key} type="button" onClick={() => { setF({ status: s.key }); setLostOpen(false); }}
-                                            className={`px-3 h-9 rounded-lg text-[13px] font-semibold border transition-colors
-                                                ${form.status === s.key ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:border-slate-400'}`}>
-                                            {s.label}
+                {tab === 'summary' ? (loading ? <Skeleton rows={6} /> : <LeadSummary leads={visible} events={events} versionsOf={versionsOf} showMoney={showMoney} empName={empName} />) : (
+                    <section className={`${T.card} overflow-hidden`}>
+                        <div className="flex flex-wrap items-center gap-x-4 px-2 border-b border-slate-200">
+                            <div className="grid grid-cols-5 sm:flex w-full sm:w-auto" role="group" aria-label="Кого показати">
+                                {VIEWS.map(x => {
+                                    const on = view === x.key && !search.trim();
+                                    return (
+                                        <button key={x.key} type="button" title={x.tip} onClick={() => show(x.key)} aria-pressed={on}
+                                            className={`relative flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 min-h-[52px] sm:px-3 text-[13px] sm:text-[14px] font-semibold transition-colors ${on ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}>
+                                            <span>{x.label}</span>
+                                            <span className={`tabular-nums ${on ? 'text-indigo-700' : 'text-slate-500 font-medium'}`}>{loading ? '…' : counts[x.key]}</span>
+                                            {on && <span aria-hidden="true" className="absolute inset-x-2 sm:inset-x-3 bottom-0 h-[3px] rounded-t bg-indigo-600" />}
                                         </button>
-                                    ))}
-                                    <button type="button" onClick={() => { setF({ status: 'lost' }); setLostOpen(true); }}
-                                        className={`px-3 h-9 rounded-lg text-[13px] font-semibold border transition-colors
-                                            ${form.status === 'lost' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-300 hover:border-slate-400'}`}>
-                                        Відмова…
-                                    </button>
+                                    );
+                                })}
+                            </div>
+                            {((canPick && !picking) || (leadsAll && workers.length > 0)) && (
+                                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:ml-auto px-2 py-2 border-t border-slate-200/80 sm:border-0">
+                                    {canPick && !picking && <Btn onClick={() => setPicking(new Set())}>{leadsAll ? 'Розподілити або закрити' : 'Вибрати кілька'}</Btn>}
+                                    {leadsAll && workers.length > 0 && (
+                                        <select aria-label="Хто веде" className={`${T.select} !w-auto flex-1 sm:flex-none`} value={who} onChange={e => setParam({ who: e.target.value || null })}>
+                                            <option value="">Веде: усі</option>
+                                            {me != null && <option value={String(me)}>Лише мої</option>}
+                                            {workers.map(e => <option key={e.custom_id} value={String(e.custom_id)}>{e.name}</option>)}
+                                        </select>
+                                    )}
                                 </div>
-                                {lostOpen && form.status === 'lost' && (
-                                    <div className={`${T.inset} p-3 mt-2`}>
-                                        <LostReasonPicker
-                                            reason={form.lost_reason || ''}
-                                            comment={form.lost_comment || ''}
-                                            onChange={({ reason, comment }) => setF({ lost_reason: reason, lost_comment: comment })}
-                                        />
+                            )}
+                        </div>
+                        {canPick && picking && (
+                            <div className="px-4 sm:px-5 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2">
+                                <Btn variant="ghost" onClick={() => setPicking(picking.size === rows.length ? new Set() : new Set(rows.map(l => l.id)))}>{picking.size === rows.length ? 'Зняти всі' : 'Вибрати всі'}</Btn>
+                                {leadsAll && (
+                                    <select aria-label="Кому віддати" className={`${T.select} !w-auto`} value={giveTo} onChange={e => setGiveTo(e.target.value)}>
+                                        <option value="">Кому…</option>
+                                        {me != null && <option value={String(me)}>Собі</option>}
+                                        {employees.filter(e => ['office', 'super_admin'].includes(e.role) && !e.access_blocked_at && e.custom_id !== me).map(e => <option key={e.custom_id} value={String(e.custom_id)}>{e.name}</option>)}
+                                    </select>
+                                )}
+                                <Btn variant="accent" onClick={give} disabled={busy || !picking.size || (leadsAll && !giveTo)}>{leadsAll ? 'Віддати' : 'Взяти'} {picking.size || ''}</Btn>
+                                <Btn onClick={() => setClosing(c => (c ? null : { reason: '', comment: '' }))} disabled={!picking.size} aria-expanded={!!closing}>Закрити з причиною</Btn>
+                                <Btn variant="ghost" onClick={() => { setPicking(null); setClosing(null); }}>Скасувати</Btn>
+                                {closing && (
+                                    <div className="w-full pt-2 pb-1 space-y-3">
+                                        <LostReasonPicker reason={closing.reason} comment={closing.comment} error={closing.error} onChange={d => setClosing(d)} />
+                                        <Btn variant="danger" onClick={closePicked} disabled={busy || !picking.size}>Закрити заявок: {picking.size}</Btn>
                                     </div>
                                 )}
                             </div>
                         )}
+                        {loading ? <Skeleton rows={6} /> : !rows.length ? (
+                            <EmptyState icon={FaFunnelDollar} title={!leads.length ? 'Заявок ще немає' : search.trim() ? 'Нікого не знайдено' : view === 'call' ? 'Усім подзвонили' : view === 'new' ? 'Нових заявок немає' : 'Тут порожньо'}
+                                hint={leads.length ? null : 'Заявки з сайту з\'являться самі. Дзвінки й звернення в месенджер додавайте вручну.'} />
+                        ) : <>
+                            <div className={`${T.head} hidden xl:grid ${COLS} gap-x-4`}>
+                                {['Клієнт', ...cols].map(c => <span key={c}>{c}</span>)}
+                            </div>
+                            {sections.map((g, i) => {
+                                const Icon = GROUP_ICON[g.key];
+                                return (
+                                    <div key={g.key}>
+                                        {g.label && (
+                                            <h2 className={`${T.band} ${i ? 'border-t' : ''} flex items-center gap-2 min-h-[42px]`}>
+                                                {Icon && <Icon size={13} className="text-indigo-600" />}{g.label}
+                                                <span className="font-medium text-slate-500 tabular-nums">{g.total}</span>
+                                                {extra && !search.trim() && <IconBtn icon={FaTimes} label="Показати всіх" onClick={() => show('all')} />}
+                                            </h2>
+                                        )}
+                                        <ul className="divide-y divide-slate-200/70">{g.rows.map(renderRow)}</ul>
+                                    </div>
+                                );
+                            })}
+                        </>}
+                        {rows.length > limit && <div className="p-3 text-center border-t border-slate-200/80"><Btn variant="soft" onClick={() => setLimit(x => x + 60)}>Показати ще {Math.min(60, rows.length - limit)}</Btn></div>}
+                    </section>
+                )}
+            </div>
 
-                        <Field label="Хто звернувся" required>
-                            <input className={T.input} value={form.contact_name} onChange={e => setF({ contact_name: e.target.value })} placeholder="Ім'я або компанія" />
-                        </Field>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <Field label="Телефон">
-                                <input type="tel" className={T.input} value={form.phone || ''} onChange={e => setF({ phone: e.target.value })} placeholder="+380…" />
-                            </Field>
-                            <Field label="Населений пункт">
-                                <input className={T.input} value={form.place || ''} onChange={e => setF({ place: e.target.value })} />
-                            </Field>
-                        </div>
-                        {dupes && (
+            <Drawer isOpen={!!form} onClose={() => setForm(null)} title="Новий лід" size="md" onSubmit={() => { if (!busy) saveNew(); }} submitHint="зберегти"
+                footer={<>
+                    <Btn variant="outline" onClick={() => setForm(null)}>Скасувати</Btn>
+                    <Btn variant="accent" onClick={saveNew} disabled={busy}>{busy ? 'Збереження…' : 'Додати'}</Btn>
+                </>}>
+                {form && (
+                    <LeadFields f={form} set={p => setForm(f => ({ ...f, ...p }))} employees={employees} withDetails={withDetails}
+                        dupes={dupes && (
                             <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[12.5px] text-amber-900">
                                 Такий телефон уже є:
-                                {dupes.client && <> клієнт <a className="font-semibold underline" href={`#/clients/${dupes.client.custom_id}`}>{dupes.client.name}</a></>}
-                                {dupes.client && dupes.lead && ','}
-                                {dupes.lead && <> лід «{dupes.lead.contact_name}» ({getLeadStatus(dupes.lead.status).label.toLowerCase()})</>}
+                                {dupes.c && <> клієнт <a className="font-semibold underline" href={`#/clients/${dupes.c.custom_id}`}>{dupes.c.name}</a></>}
+                                {dupes.c && dupes.l && ','}
+                                {dupes.l && (canSeeLead(dupes.l, { leadsAll, me })
+                                    ? <> лід <a className="font-semibold underline" href={`#/leads/${dupes.l.id}`}>{dupes.l.contact_name}</a> ({getLeadStatus(dupes.l.status).label.toLowerCase()})</>
+                                    : <> лід, який веде {empName(dupes.l.responsible_emp_id) || 'інший менеджер'}</>)}
                             </div>
-                        )}
-
-                        <div>
-                            <span className={`${T.label} block mb-1.5`}>Звідки дізнався</span>
-                            <div className="flex flex-wrap gap-1.5">
-                                {LEAD_SOURCES.map(s => (
-                                    <button key={s.key} type="button" onClick={() => setF({ source: form.source === s.key ? '' : s.key })}
-                                        className={`px-2.5 h-8 rounded-lg text-[12.5px] font-semibold border transition-colors
-                                            ${form.source === s.key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
-                                        {s.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <Field label="Що хоче">
-                            <textarea rows="2" className={`${T.input} h-auto py-2 resize-y`} value={form.request || ''} onChange={e => setF({ request: e.target.value })}
-                                placeholder="Напр. станція на дах приватного будинку, резерв на випадок відключень" />
-                        </Field>
-                        <div className="grid grid-cols-2 gap-3">
-                            <Field label="Потужність, кВт">
-                                <input type="number" min="0" step="0.1" className={T.input} value={form.capacity_kw} onChange={e => setF({ capacity_kw: e.target.value })} />
-                            </Field>
-                            <Field label="Тип станції">
-                                <select className={T.select} value={form.station_type || ''} onChange={e => setF({ station_type: e.target.value })}>
-                                    <option value="">Ще невідомо</option>
-                                    {STATIONS.map(s => <option key={s} value={s}>{s}</option>)}
-                                </select>
-                            </Field>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <Field label="Хто веде">
-                                <Picker options={employees.map(e => ({ id: e.custom_id, label: e.name }))} value={form.responsible_emp_id}
-                                    onChange={v => setF({ responsible_emp_id: v })} placeholder="Ніхто — лід вільний" searchPlaceholder="Пошук…" />
-                                {form.taken_at && Number(form.responsible_emp_id) === Number(savedLead?.responsible_emp_id) && (
-                                    <div className="mt-1 text-[11.5px] text-slate-500">У роботі з {fmtTime(form.taken_at)}</div>
-                                )}
-                            </Field>
-                            <Field label="Перший контакт">
-                                <input type="date" className={T.input} value={form.first_contact_at || ''} onChange={e => setF({ first_contact_at: e.target.value })} />
-                            </Field>
-                        </div>
-
-                        {isLeadActive(form.status) && (
-                            <div>
-                                <span className={`${T.label} block mb-1.5`}>Наступний контакт</span>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                    {[{ l: 'Сьогодні', d: 0 }, { l: 'Завтра', d: 1 }, { l: 'Через 3 дні', d: 3 }, { l: 'Через тиждень', d: 7 }].map(o => (
-                                        <button key={o.l} type="button" onClick={() => setF({ next_action_at: addDays(o.d) })}
-                                            className={`px-2.5 h-8 rounded-lg text-[12.5px] font-semibold border transition-colors
-                                                ${form.next_action_at === addDays(o.d) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
-                                            {o.l}
-                                        </button>
-                                    ))}
-                                    <input type="date" className={`${T.input} w-auto h-8`} value={form.next_action_at || ''} onChange={e => setF({ next_action_at: e.target.value })} />
-                                </div>
-                            </div>
-                        )}
-
-                        <Field label="Нотатки">
-                            <textarea rows="3" className={`${T.input} h-auto py-2 resize-y`} value={form.notes || ''} onChange={e => setF({ notes: e.target.value })} />
-                        </Field>
-
-                        {form.id && form.status !== 'converted' && (
-                            <LeadFiles leadId={form.id} canEdit={canEditLead} uploadedBy={employee?.name} />
-                        )}
-                    </div>
+                        )} />
                 )}
             </Drawer>
         </Layout>

@@ -1,7 +1,7 @@
 // =====================================================================
 //  K-CORE · Картка об'єкта
 //
-//  Зверху — 7 макроетапів із днями на кожному. Під ними блок
+//  Зверху — макроетапи з днями на кожному; натиск відкриває саме цей етап. Під ними блок
 //  «Наступний крок»: що зараз тримає об'єкт і що з цим зробити
 //  (одна-три дії). Праворуч гроші, матеріали, клієнт і відповідальний —
 //  те, про що питають найчастіше. Нижче — факти про станцію та
@@ -13,21 +13,21 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  FaArrowLeft, FaEdit, FaPhone, FaMapMarkerAlt, FaSun, FaCheck, FaBoxes, FaExternalLinkAlt,
+  FaArrowLeft, FaEdit, FaPhone, FaMapMarkerAlt, FaCheck, FaBoxes,
   FaFileInvoiceDollar, FaTrash, FaUndo, FaPlus, FaClock, FaPaperPlane, FaArrowRight,
   FaExclamationTriangle, FaPause, FaFlagCheckered, FaHardHat, FaTelegramPlane, FaCommentAlt, FaUserTie, FaHistory,
-  FaClipboardCheck,
-} from "react-icons/fa";
+  FaClipboardCheck, FaEye,
+} from "./ui/icons";
 
 import { supabase } from "./supabaseClient";
 import { useAuth } from "./AuthProvider";
-import {
-  T, Btn, Chip, Field, Drawer, Picker, Tip, Bar, Spinner, Linkify,
+import { Dots,
+  T, tab as pageTab, Btn, Chip, Field, Drawer, Picker, Tip, Bar, Spinner, Linkify,
   useToast, useConfirm, humanError,
 } from "./ui";
 import {
-  STAGE_GROUPS, normalizeGroupKey, getStageGroupLabel, tasksOfGroup, TASK_ORDER,
-  getTaskLabel, normalizeTaskStatus, taskStatusMeta, taskDefaultStatus, isTaskDone, getTask,
+  STAGE_GROUPS, normalizeGroupKey, getStageGroupLabel, tasksOfGroup, FIRST_AGREED_STAGE, stageAfter, requiredTasksOf,
+  getTaskLabel, normalizeTaskStatus, taskStatusMeta, taskDefaultStatus, getTask,
 } from "./domain/stages";
 import {
   OBJECT_STATUSES, getObjectStatus, isObjectActive, getLostReasonLabel, getPaymentStatus,
@@ -41,11 +41,19 @@ import { describeChange } from "./domain/changes";
 import LostReasonPicker from "./LostReasonPicker";
 import ObjectProfitPanel from "./ObjectProfitPanel";
 import ObjectReports from "./pages/ObjectReports";
+import LeadHistory from "./pages/leads/LeadHistory";
 import { moneyLinesOf } from "./montazh/report";
 
 import ProjectDocuments, { prefetchDocuments } from "./ProjectDocumentsPage";
-import ProjectWorkflow from "./PWT";
+import ObjectStages from "./pages/stages/ObjectStages";
 import CommercialOfferPanel from "./CommercialOfferPanel";
+import ObjectMaterials from "./pages/supply/ObjectMaterials";
+import { ObjectReady } from "./pages/planning/ObjectReady";
+import CallLink, { phoneText } from "./ui/CallLink";
+import { normalizeUaPhone, phoneKey } from "./domain/clients";
+import { requireFreePhone } from "./utils/clientPhone";
+import { StageName } from "./ui/StagePath";
+import { Portrait } from "./ui/frame";
 import Layout from "./Layout";
 import PaymentForm, { methodLabel } from "./pages/PaymentForm";
 
@@ -68,27 +76,21 @@ const NEXT_TITLES = {
   project_approval: () => 'Погодити з клієнтом варіант дизайну',
   tech_project: () => 'Підготувати технічне креслення',
   commercial_proposal: (s) => (s === 'created' ? 'Отримати рішення клієнта по КП' : 'Підготувати комерційну пропозицію'),
-  equipment: (s) => (s === 'ordered' ? 'Дочекатися приходу обладнання' : 'Замовити обладнання'),
-  complectation: () => 'Скомплектувати матеріали',
-  comp_protection: () => 'Скомплектувати електрозахист',
+  equipment: (s) => (s === 'ordered' ? 'Дочекатися замовленого' : 'Перевірити, чи все є, і докупити, чого бракує'),
+  complectation: () => 'Написати, що треба з матеріалів',
+  comp_protection: () => 'Написати, що треба для електрозахисту',
   inst_structure: () => 'Змонтувати конструкцію',
   inst_panels: () => 'Встановити панелі',
   inst_cabling: () => 'Прокласти трасу DC',
   inst_grounding: () => 'Зробити заземлення',
   inst_inverter: () => 'Підключити інвертор',
   monitoring_setup: () => 'Запустити станцію і налаштувати моніторинг',
+  documents: () => 'Передати документи клієнту',
 };
 
 // Етапи, до яких угода ще може «не відбутися»
 const PRE_DEAL = ['tech_review', 'project', 'proposal'];
 
-const NEXT_TONE = {
-  danger: 'border-rose-200 bg-rose-50/60',
-  warn: 'border-amber-200 bg-amber-50/60',
-  neutral: 'border-indigo-200 bg-indigo-50/50',
-  ok: 'border-emerald-200 bg-emerald-50/60',
-  muted: 'border-slate-200 bg-slate-50',
-};
 const NEXT_ICON_TONE = {
   danger: 'bg-rose-100 text-rose-600',
   warn: 'bg-amber-100 text-amber-700',
@@ -138,11 +140,14 @@ export default function ProjectDetailPage() {
   // КП і «Прибуток» (собівартість, ставки) — за доступами «Комерційні пропозиції» й «Собівартість і прибуток»
   const canSeeOffer = auth.can('offers') && offersReady;
   const canSeeProfit = auth.can('profit');
+  const canSeeMaterials = auth.can('provisioning');
 
-  const tab = ['workflow', 'reports', 'documents', ...(canSeeOffer ? ['offer'] : []), ...(canSeeProfit ? ['profit'] : [])].includes(params.get('tab')) ? params.get('tab') : 'overview';
-  const setTab = (t) => setParams(prev => {
+  const tab = ['workflow', 'reports', 'documents', ...(canSeeMaterials ? ['materials'] : []), ...(canSeeOffer ? ['offer'] : []), ...(canSeeProfit ? ['profit'] : [])].includes(params.get('tab')) ? params.get('tab') : 'overview';
+  // stage — який етап розгорнути на вкладці «Етапи»
+  const setTab = (t, stage = null) => setParams(prev => {
     const p = new URLSearchParams(prev);
     if (t === 'overview') p.delete('tab'); else p.set('tab', t);
+    if (stage) p.set('s', stage); else p.delete('s');
     return p;
   }, { replace: true });
 
@@ -155,7 +160,7 @@ export default function ProjectDetailPage() {
   const [events, setEvents] = useState([]);
   const [stages, setStages] = useState({});           // stage_key → { status, responsibleId }
   const [activity, setActivity] = useState(null);     // { stage_entered_at, last_activity_at }
-  const [readiness, setReadiness] = useState(null);   // % забезпечення; null — специфікації немає
+  const [materials, setMaterials] = useState(null);   // { done, all } — скільки позицій видано; null — специфікації немає
   const [clientObjects, setClientObjects] = useState(0);
   const [changes, setChanges] = useState([]);         // журнал змін по обʼєкту (хто змінив вартість, статус…)
   const [reports, setReports] = useState([]);         // денні звіти бригад (додаток «Монтаж»)
@@ -237,6 +242,16 @@ export default function ProjectDetailPage() {
     return data;
   }, [id]);
 
+  const loadMaterials = useCallback(async () => {
+    const { data } = await supabase.from('v_object_material_needs')
+      .select('required_quantity, issued_quantity').eq('installation_custom_id', id);
+    const list = data || [];
+    setMaterials(list.length ? {
+      all: list.length,
+      done: list.filter(n => Number(n.issued_quantity || 0) >= Number(n.required_quantity || 0) - 0.0005).length,
+    } : null);
+  }, [id]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -252,28 +267,15 @@ export default function ProjectDetailPage() {
         navigate('/installations');
         return;
       }
-      const [, , , needs, sameClient] = await Promise.all([
+      const [, , , , sameClient] = await Promise.all([
         loadNotes(),
         loadPayments(),
         loadWorkflow(),
-        supabase.from('v_object_material_needs')
-          .select('required_quantity, reserved_quantity, issued_quantity').eq('installation_custom_id', id),
+        loadMaterials(),
         data.client_id
           ? supabase.from('installations').select('custom_id', { count: 'exact', head: true }).eq('client_id', data.client_id)
           : Promise.resolve({ count: 0 }),
       ]);
-      const list = needs.data || [];
-      if (list.length) {
-        let sum = 0;
-        list.forEach(n => {
-          const req = parseFloat(n.required_quantity) || 1;
-          const got = (parseFloat(n.reserved_quantity) || 0) + (parseFloat(n.issued_quantity) || 0);
-          sum += Math.min(100, (got / req) * 100);
-        });
-        setReadiness(Math.round(sum / list.length));
-      } else {
-        setReadiness(null);
-      }
       setClientObjects(sameClient.count || 0);
     } catch (error) {
       showToast(`Помилка завантаження: ${humanError(error)}`, 'error');
@@ -281,7 +283,7 @@ export default function ProjectDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id, loadProject, loadNotes, loadPayments, loadWorkflow, navigate, showToast, objectsAll, myCid]);
+  }, [loadProject, loadNotes, loadPayments, loadWorkflow, loadMaterials, navigate, showToast, objectsAll, myCid]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -303,7 +305,13 @@ export default function ProjectDetailPage() {
   const debt = Math.max(0, cost - paid);
   const paidPct = cost > 0 ? Math.min(100, (paid / cost) * 100) : 0;
   // Гроші угоди: тим, кому відкрито фінанси компанії, і відповідальному менеджеру
-  const seeMoney = canSeeMoney(auth, project);
+  const ownMoney = canSeeMoney(auth, project);
+  // Чужий об'єкт: сума відкривається натиском — буває, що треба сказати за колегу, скільки забрати
+  // (власник 24.12). Загальних сум це не відкриває: у списках і «Фінансах» — лише свої.
+  const [peekMoney, setPeekMoney] = useState(false);
+  useEffect(() => { setPeekMoney(false); }, [id]);
+  const canPeek = !ownMoney && !!project && auth.isOffice && auth.can('money');
+  const seeMoney = ownMoney || (canPeek && peekMoney);
 
   const currentKey = normalizeGroupKey(project?.workflow_stage || 'tech_review');
   const currentIdx = stageIndex(currentKey);
@@ -331,7 +339,8 @@ export default function ProjectDetailPage() {
     return { status, meta: taskStatusMeta(key, status), responsibleId: stages[key]?.responsibleId || null };
   }, [stages]);
 
-  const doneTasks = TASK_ORDER.filter(k => stages[k] && isTaskDone(k, stages[k].status)).length;
+  // На вкладці «Етапи» — скільки етапів пройдено
+  const stagesPassed = project?.status === 'completed' ? STAGE_GROUPS.length : Math.max(0, currentIdx);
 
   /* ---------------- ДІЇ ---------------- */
 
@@ -347,6 +356,25 @@ export default function ProjectDetailPage() {
     return true;
   };
 
+  const setGlobalStage = async (groupKey) => {
+    const { error } = await supabase.rpc('update_workflow_stage', {
+      p_installation_id: Number(id), p_stage_key: groupKey, p_new_status: 'active', p_actor: actorName,
+      p_comment: '', p_photos: [], p_photo_file_ids: [], p_new_responsible: null, p_set_as_global_stage: true,
+    });
+    if (error) { showToast(humanError(error), 'error'); return false; }
+    await Promise.all([loadProject(), loadWorkflow()]);
+    return true;
+  };
+
+  // Клієнт погодив КП — об'єкт сам переходить далі; помилились — «Повернути»
+  const approveOffer = async () => {
+    const from = currentKey;
+    const next = stageAfter(from, 'commercial_proposal', 'approved', k => taskState(k).status);
+    if (!await setTaskStatus('commercial_proposal', 'approved', 'Клієнт погодив КП')) return;
+    if (!next || !await setGlobalStage(next)) { showToast('КП погоджено'); return; }
+    showToast(`КП погоджено, об'єкт перейшов на «${getStageGroupLabel(next)}»`, 'success', { label: 'Повернути етап', onClick: () => setGlobalStage(from) });
+  };
+
   const moveToStage = async (groupKey) => {
     const ok = await confirm({
       title: `Перевести на етап «${getStageGroupLabel(groupKey)}»?`,
@@ -355,14 +383,9 @@ export default function ProjectDetailPage() {
     });
     if (!ok) return;
     setBusy(true);
-    const { error } = await supabase.rpc('update_workflow_stage', {
-      p_installation_id: Number(id), p_stage_key: groupKey, p_new_status: 'active', p_actor: actorName,
-      p_comment: '', p_photos: [], p_photo_file_ids: [], p_new_responsible: null, p_set_as_global_stage: true,
-    });
+    const moved = await setGlobalStage(groupKey);
     setBusy(false);
-    if (error) { showToast(humanError(error), 'error'); return; }
-    showToast(`Етап: ${getStageGroupLabel(groupKey)}`);
-    await Promise.all([loadProject(), loadWorkflow()]);
+    if (moved) showToast(`Етап: ${getStageGroupLabel(groupKey)}`);
   };
 
   const patchProject = async (patch, message) => {
@@ -489,6 +512,10 @@ export default function ProjectDetailPage() {
 
     setSaving(true);
     try {
+      // Новий номер клієнта не має належати іншому клієнту — перевіряємо до будь-якого запису
+      if (formData.client && project.client && phoneKey(formData.client.phone) !== phoneKey(project.client.phone)) {
+        await requireFreePhone(formData.client.phone, project.client.custom_id);
+      }
       // 1. Об'єкт — лише змінені поля. Оплату рахує база з платежів.
       const instUpdates = {};
       const ignoredInstKeys = ['client', 'responsible_employee', 'project_stages', 'id', 'created_at', 'updated_at', 'client_id', 'topic_updated', 'paid_amount', 'payment_status'];
@@ -511,6 +538,7 @@ export default function ProjectDetailPage() {
           if (String(project.client[key] ?? '') !== String(formData.client[key] ?? '')) clientUpdates[key] = formData.client[key];
         });
       }
+      if ('phone' in clientUpdates) clientUpdates.phone = normalizeUaPhone(clientUpdates.phone) || null;
       if (Object.keys(clientUpdates).length > 0) {
         clientUpdates.updated_at = new Date().toISOString();
         const { error } = await supabase.from('clients').update(clientUpdates).eq('custom_id', project.client.custom_id);
@@ -594,7 +622,7 @@ export default function ProjectDetailPage() {
     }
 
     // Активний об'єкт: перший невиконаний підетап поточного макроетапу
-    const tasks = tasksOfGroup(currentKey).map(t => ({ ...t, ...taskState(t.key) }));
+    const tasks = requiredTasksOf(currentKey).map(t => ({ ...t, ...taskState(t.key) }));
     const pending = tasks.filter(t => !t.meta.done);
     // Норм етапів немає: колір і тривога — лише за «без руху» (жодної дії), а не за днями на етапі
     const stale = idleDays != null && idleDays > STALE_DAYS;
@@ -602,12 +630,12 @@ export default function ProjectDetailPage() {
     const ageLine = stageDays == null ? null
       : `На етапі «${currentLabel}» ${stageDays} дн.${stale ? ` Без руху ${idleDays} дн.` : ''}`;
     const workBtn = stale && canEdit ? { label: 'Робота йде', icon: FaCheck, variant: 'outline', onClick: workGoes } : null;
-    const moneyLine = seeMoney && cost > 0 && paid === 0 && currentIdx >= stageIndex('equipment')
+    const moneyLine = seeMoney && cost > 0 && paid === 0 && currentIdx >= stageIndex(FIRST_AGREED_STAGE)
       ? 'Аванс ще не надходив.' : null;
     const payBtn = moneyLine && auth.can('payments', 'add') ? { label: 'Додати платіж', icon: FaPlus, variant: 'outline', onClick: openPaymentModal } : null;
     const phone = project.client?.phone;
     const callBtn = phone && PRE_DEAL.includes(currentKey)
-      ? { label: 'Подзвонити', icon: FaPhone, variant: 'outline', href: `tel:${phone}` } : null;
+      ? { label: `Клієнт · ${phoneText(phone)}`, icon: FaPhone, variant: 'outline', href: `tel:${phone}` } : null;
 
     // КП «Зроблено» рахується виконаним, але далі рухатись можна лише після згоди клієнта
     const kp = taskState('commercial_proposal');
@@ -622,7 +650,7 @@ export default function ProjectDetailPage() {
           moneyLine,
         ],
         actions: [
-          ...(canEdit ? [{ label: 'Клієнт погодив', icon: FaCheck, variant: 'primary', onClick: () => setTaskStatus('commercial_proposal', 'approved', 'Клієнт погодив КП').then(ok => ok && showToast('КП погоджено')) }] : []),
+          ...(canEdit ? [{ label: 'Клієнт погодив', icon: FaCheck, variant: 'primary', onClick: approveOffer }] : []),
           ...(callBtn ? [callBtn] : []),
           ...(workBtn ? [workBtn] : []),
           ...(lostBtn ? [lostBtn] : []),
@@ -639,15 +667,17 @@ export default function ProjectDetailPage() {
           text: [ageLine, moneyLine],
           actions: canEdit ? [
             { label: `Перевести на «${next.label}»`, icon: FaArrowRight, variant: 'primary', onClick: () => moveToStage(next.key) },
+            // Документи бувають не завжди: після запуску можна й одразу завершити
+            ...(currentKey === 'monitoring_setup' ? [{ label: 'Завершити об\'єкт', icon: FaFlagCheckered, variant: 'outline', onClick: completeObject }] : []),
             ...(payBtn ? [payBtn] : []),
-            { label: 'Відкрити етапи', variant: 'outline', onClick: () => setTab('workflow') },
+            { label: 'Відкрити етапи', variant: 'outline', onClick: () => setTab('workflow', currentKey) },
             ...(workBtn ? [workBtn] : []),
           ] : [],
         };
       }
       return {
         tone: 'ok', icon: FaFlagCheckered,
-        title: 'Запуск виконано — можна завершувати об\'єкт',
+        title: `«${currentLabel}» виконано — можна завершувати об'єкт`,
         text: [seeMoney && debt > 0.009 && cost > 0 ? `Борг ${formatMoney(debt, objectCurrency)}.` : null],
         actions: canEdit ? [{ label: 'Завершити об\'єкт', icon: FaFlagCheckered, variant: 'primary', onClick: completeObject }] : [],
       };
@@ -658,9 +688,9 @@ export default function ProjectDetailPage() {
     const title = (NEXT_TITLES[t.key] || (() => t.title))(t.status);
     const actions = [];
     if (t.key === 'commercial_proposal' && t.status === 'created' && canEdit) {
-      actions.push({ label: 'Клієнт погодив', icon: FaCheck, variant: 'primary', onClick: () => setTaskStatus('commercial_proposal', 'approved', 'Клієнт погодив КП').then(ok => ok && showToast('КП погоджено')) });
+      actions.push({ label: 'Клієнт погодив', icon: FaCheck, variant: 'primary', onClick: approveOffer });
     } else {
-      actions.push({ label: 'Відкрити етап', icon: FaArrowRight, variant: 'primary', onClick: () => setTab('workflow') });
+      actions.push({ label: 'Відкрити етап', icon: FaArrowRight, variant: 'primary', onClick: () => setTab('workflow', currentKey) });
     }
     if (payBtn) actions.push(payBtn);
     if (callBtn) actions.push(callBtn);
@@ -673,7 +703,7 @@ export default function ProjectDetailPage() {
       text: [
         `${t.title}: ${t.meta.label.toLowerCase()}${who ? ` · відповідає ${who}` : ''}.`,
         ageLine,
-        t.key === 'complectation' && readiness != null ? `Матеріали забезпечені на ${readiness}%.` : null,
+        t.key === 'complectation' && materials ? `Матеріали: видано ${materials.done} з ${materials.all} позицій.` : null,
         moneyLine,
       ],
       actions,
@@ -698,7 +728,7 @@ export default function ProjectDetailPage() {
     }));
     reports.forEach(r => {
       const done = Object.entries(r.done_stages || {}).filter(([, s]) => s)
-        .map(([k, s]) => `${getTask(k)?.short || k}${s === 'completed' ? ' ✓' : ' (в роботі)'}${k === 'inst_panels' && Number(r.done_qty?.[k]) > 0 ? ` ${r.done_qty[k]} шт` : ''}`);
+        .map(([k, s]) => `${getTask(k)?.short || k}${s === 'completed' ? ' (готово)' : ' (в роботі)'}${k === 'inst_panels' && Number(r.done_qty?.[k]) > 0 ? ` ${r.done_qty[k]} шт` : ''}`);
       const money = moneyLinesOf(r);
       items.push({
         key: `r-${r.id}`, at: r.submitted_at, who: empById.get(r.author_id)?.name || 'Бригада', kind: 'report',
@@ -789,7 +819,7 @@ export default function ProjectDetailPage() {
           let sub = '';
           if (finished) sub = nextEntered ? `${formatShort(nextEntered)}${dur != null ? ` · ${dur} дн` : ''}` : 'виконано';
           else if (current) sub = lost ? 'зупинено' : stageDays != null ? `${stageDays} дн` : 'зараз';
-          else if (g.key === 'complectation' && readiness != null) sub = `${readiness}% є`;
+          else if (g.key === 'complectation' && materials) sub = `видано ${materials.done} з ${materials.all}`;
           else if (g.key === 'installation') sub = `${tasksOfGroup('installation').length} підетапів`;
           const tone = current && !lost ? ageTone(idleDays) : 'neutral';
           return (
@@ -797,19 +827,18 @@ export default function ProjectDetailPage() {
               key={g.key}
               type="button"
               data-current={current || undefined}
-              onClick={() => setTab('workflow')}
-              className={`flex-1 min-w-[112px] text-left px-3 py-2 rounded-lg transition-colors hover:bg-slate-50 ${current ? (lost ? 'bg-slate-100' : 'bg-indigo-50 hover:bg-indigo-50') : ''}`}
+              onClick={() => setTab('workflow', g.key)}
+              className={`grow shrink-0 basis-auto min-w-[104px] lg:min-w-0 text-left px-2.5 lg:px-1.5 xl:px-2.5 py-2 rounded-lg transition-colors hover:bg-[#f6f7fd] ${current && lost ? 'bg-slate-100' : ''}`}
             >
-              <span className="flex items-center gap-2">
-                <span className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border-2
-                  ${finished ? 'bg-emerald-500 border-emerald-500 text-white' : current ? (lost ? 'border-slate-400' : 'border-indigo-500 bg-white') : 'border-slate-300 bg-white'}`}>
-                  {finished && <FaCheck size={9} />}
-                  {current && !lost && <span className="w-2 h-2 rounded-full bg-indigo-500" />}
+              <span className="flex items-center gap-2 lg:gap-1.5 xl:gap-2">
+                <span className={`w-[25px] h-[25px] rounded-full flex items-center justify-center flex-shrink-0 border text-[12px] font-semibold tabular-nums
+                  ${finished ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : current ? (lost ? 'border-slate-400 text-slate-500' : 'border-2 border-indigo-600 bg-white text-indigo-700') : 'border-slate-300 bg-white text-slate-500'}`}>
+                  {finished ? <FaCheck size={11} /> : i + 1}
                 </span>
-                <span className={`text-[13px] whitespace-nowrap ${current ? 'font-bold text-slate-900' : finished ? 'font-semibold text-slate-700' : 'font-medium text-slate-400'}`}>{g.label}</span>
+                <span className={`text-[13px] whitespace-nowrap ${current ? (lost ? 'font-bold text-slate-900' : 'font-bold text-indigo-700') : finished ? 'font-medium text-slate-800' : 'font-medium text-slate-500'}`}>{g.label}</span>
               </span>
-              <span className={`block mt-0.5 pl-7 text-[11.5px] tabular-nums whitespace-nowrap
-                ${tone === 'danger' ? 'text-rose-600 font-semibold' : tone === 'warn' ? 'text-amber-700 font-semibold' : 'text-slate-400'}`}>
+              <span className={`block -mt-0.5 pl-[33px] lg:pl-[31px] xl:pl-[33px] text-[12px] tabular-nums whitespace-nowrap
+                ${tone === 'danger' ? 'text-rose-600 font-semibold' : tone === 'warn' ? 'text-amber-700 font-semibold' : 'text-slate-500'}`}>
                 {sub || ' '}
               </span>
             </button>
@@ -823,14 +852,14 @@ export default function ProjectDetailPage() {
   // Коли робити нічого (об'єкт завершено) — тонка смуга, а не велика картка
   const nextIsBare = nextStep && !nextStep.text.filter(Boolean).length && !nextStep.actions.length && !lostDraft;
   const renderNext = () => nextStep && (
-    <div className={`rounded-xl border ${nextIsBare ? 'px-4 py-2.5' : 'p-4'} ${NEXT_TONE[nextStep.tone] || NEXT_TONE.neutral}`}>
-      <div className={`flex gap-3 ${nextIsBare ? 'items-center' : 'items-start'}`}>
+    <div className={`${T.card} ${nextIsBare ? 'px-5 py-3' : 'p-5'}`}>
+      <div className={`flex gap-3.5 ${nextIsBare ? 'items-center' : 'items-start'}`}>
         <span className={`${nextIsBare ? 'w-7 h-7' : 'w-9 h-9'} rounded-lg flex items-center justify-center flex-shrink-0 ${NEXT_ICON_TONE[nextStep.tone] || NEXT_ICON_TONE.neutral}`}>
           <nextStep.icon size={nextIsBare ? 12 : 15} />
         </span>
         <div className="min-w-0 flex-1">
-          {!nextIsBare && <div className="text-[12px] font-semibold text-slate-500">Наступний крок</div>}
-          <div className={`${nextIsBare ? 'text-[14px]' : 'text-[16px]'} font-bold text-slate-900 leading-snug`}>{nextStep.title}</div>
+          {!nextIsBare && <div className="text-[12.5px] font-medium text-slate-500">Наступна дія</div>}
+          <div className={`${nextIsBare ? 'text-[14px] font-semibold' : 'mt-0.5 text-[19px] font-bold tracking-[-0.02em]'} text-slate-900 leading-snug break-words`}>{nextStep.title}</div>
           {nextStep.text.filter(Boolean).length > 0 && (
             <p className="mt-1 text-[13.5px] text-slate-600 leading-relaxed">{nextStep.text.filter(Boolean).join(' ')}</p>
           )}
@@ -838,7 +867,7 @@ export default function ProjectDetailPage() {
             <div className="mt-3 flex flex-wrap gap-2">
               {nextStep.actions.map(a => (a.href ? (
                 <a key={a.label} href={a.href}
-                  className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border bg-white text-slate-700 hover:bg-slate-50 border-slate-300 text-[12.5px] font-bold">
+                  className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700 border-slate-300 text-[13px] font-semibold">
                   {a.icon && <a.icon size={12} />}{a.label}
                 </a>
               ) : (
@@ -849,7 +878,7 @@ export default function ProjectDetailPage() {
             </div>
           )}
           {lostDraft && (
-            <div className="mt-3 p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+            <div className="mt-3 p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
               <LostReasonPicker
                 reason={lostDraft.reason}
                 comment={lostDraft.comment}
@@ -887,10 +916,10 @@ export default function ProjectDetailPage() {
   /* --- Історія (головний вміст лівої колонки) --- */
   const renderHistory = () => (
     <div className={T.card}>
-      <div className="px-4 pt-3.5 pb-3 border-b border-slate-100">
-        <div className="flex items-center justify-between gap-3 mb-2.5">
-          <h3 className="text-[15px] font-bold text-slate-900">Історія</h3>
-          <span className="text-[12px] text-slate-400 tabular-nums">{feed.length} подій</span>
+      <div className="px-5 pt-4 pb-4 border-b border-slate-200/80">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <h3 className={T.h2}>Історія</h3>
+          <span className="text-[12.5px] text-slate-500 tabular-nums">{feed.length} подій</span>
         </div>
         <div className="flex gap-2 items-end">
           <textarea
@@ -906,25 +935,25 @@ export default function ProjectDetailPage() {
           </Btn>
         </div>
       </div>
-      <ul className="divide-y divide-slate-100">
+      <ul className="divide-y divide-slate-200/70">
         {feed.slice(0, feedLimit).map(i => (
-          <li key={i.key} className="px-4 py-3 flex gap-3">
+          <li key={i.key} className="px-5 py-3.5 flex gap-3">
             <span className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0
-              ${i.kind === 'payment' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                : i.kind === 'report' ? 'bg-amber-50 text-amber-700 border border-amber-100'
-                : i.kind === 'note' ? 'bg-sky-50 text-sky-700 border border-sky-100'
-                  : i.kind === 'stage' ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                    : 'bg-slate-100 text-slate-500 border border-slate-200'}`}>
+              ${i.kind === 'payment' ? 'bg-emerald-50 text-emerald-700'
+                : i.kind === 'report' ? 'bg-amber-50 text-amber-700'
+                : i.kind === 'note' ? 'bg-sky-50 text-sky-700'
+                  : i.kind === 'stage' ? 'bg-indigo-50 text-indigo-700'
+                    : 'bg-slate-100 text-slate-500'}`}>
               {i.kind === 'payment' ? <FaFileInvoiceDollar size={12} /> : i.kind === 'report' ? <FaClipboardCheck size={11} /> : i.kind === 'created' ? <FaPlus size={10} />
                 : i.kind === 'note' ? <FaCommentAlt size={11} /> : i.kind === 'stage' ? <FaFlagCheckered size={11} /> : <FaHistory size={11} />}
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
-                <b className="text-[13.5px] text-slate-900 min-w-0 break-words">{i.who}</b>
-                <span className="text-[11.5px] text-slate-400 tabular-nums whitespace-nowrap flex-shrink-0">{formatDateTime(i.at)}</span>
+                <b className="text-[13.5px] font-semibold text-slate-900 min-w-0 break-words">{i.who}</b>
+                <span className="text-[12px] text-slate-500 tabular-nums whitespace-nowrap flex-shrink-0">{formatDateTime(i.at)}</span>
               </div>
               <p className={`text-[13.5px] text-slate-700 leading-snug ${i.kind === 'note' ? 'whitespace-pre-wrap break-words' : ''}`}><Linkify>{i.text}</Linkify></p>
-              {i.sub && <p className="text-[12px] text-slate-500 mt-0.5 break-words">{i.sub}</p>}
+              {i.sub && <p className="text-[12px] text-slate-500 mt-0.5 break-words"><Dots text={i.sub} /></p>}
               {i.link && <a href={`#${i.link}`} className="text-[12px] font-semibold text-indigo-600 hover:underline">Відкрити звіт</a>}
               {i.kind === 'note' && (
                 <p className={`text-[11.5px] mt-1 inline-flex items-center gap-1 ${i.sent ? 'text-emerald-600' : 'text-slate-400'}`}>
@@ -936,7 +965,7 @@ export default function ProjectDetailPage() {
         ))}
       </ul>
       {feed.length > feedLimit && (
-        <div className="p-3 border-t border-slate-100 text-center">
+        <div className="p-3 border-t border-slate-200/80 text-center">
           <Btn variant="soft" onClick={() => setFeedLimit(l => l + 25)}>Показати ще {Math.min(25, feed.length - feedLimit)}</Btn>
         </div>
       )}
@@ -946,36 +975,39 @@ export default function ProjectDetailPage() {
   /* --- Фінанси --- */
   const renderFinance = () => (
     <div className={T.card}>
-      <div className="px-4 pt-3.5 flex items-center justify-between gap-2">
-        <h3 className="text-[15px] font-bold text-slate-900">Фінанси</h3>
+      <div className="px-5 pt-4 flex items-center justify-between gap-2">
+        <h3 className={T.h2}>Оплата</h3>
         <span className="flex items-center gap-1.5">
           {project.total_cost_source === 'offer' && <Chip tone="accent">з КП</Chip>}
           {hasCost && <Chip tone={paymentInfo.tone}>{paymentInfo.label}</Chip>}
         </span>
       </div>
-      <div className="p-4 pt-3 space-y-3">
+      <div className="p-5 pt-3 space-y-3">
         {hasCost ? (
           <>
             <div className="flex items-baseline justify-between gap-3">
-              <div className="text-[24px] font-bold text-slate-900 tabular-nums leading-none">{formatMoney(cost, objectCurrency)}</div>
-              <span className="text-[12.5px] font-semibold text-slate-500 tabular-nums">{Math.round(paidPct)}% сплачено</span>
+              <div className="text-[25px] font-bold text-slate-900 tracking-[-0.03em] tabular-nums leading-none">{formatMoney(cost, objectCurrency)}</div>
+              <span className="text-[12.5px] font-medium text-slate-500 tabular-nums">{Math.round(paidPct)}% сплачено</span>
             </div>
             <Bar segments={[{ pct: paidPct, tone: 'ok' }]} />
-            {Number(project.exchange_rate) > 0 && (
-              <div className="text-[12px] text-slate-500 tabular-nums">Курс угоди: <b className="text-slate-700">{Number(project.exchange_rate).toLocaleString('uk-UA', { maximumFractionDigits: 4 })} грн/$</b></div>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-lg bg-emerald-50/60 border border-emerald-100 px-3 py-2">
-                <div className="text-[11.5px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+            <dl className="space-y-2 pt-0.5 text-[13.5px]">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-slate-600 inline-flex items-center gap-1.5">
                   Сплачено{moneyReady && <Tip text="Рахується з платежів нижче. Помилковий платіж можна видалити — сума перерахується сама." />}
+                </dt>
+                <dd className="font-semibold text-slate-900 tabular-nums">{formatMoney(paid, objectCurrency)}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-slate-600">Борг</dt>
+                <dd className={`font-semibold tabular-nums ${debt > 0.009 ? 'text-rose-700' : 'text-slate-500'}`}>{formatMoney(debt, objectCurrency)}</dd>
+              </div>
+              {Number(project.exchange_rate) > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-slate-600">Курс угоди</dt>
+                  <dd className="font-medium text-slate-700 tabular-nums">{Number(project.exchange_rate).toLocaleString('uk-UA', { maximumFractionDigits: 4 })} грн/$</dd>
                 </div>
-                <div className="text-[15px] font-bold text-emerald-800 tabular-nums">{formatMoney(paid, objectCurrency)}</div>
-              </div>
-              <div className={`rounded-lg px-3 py-2 border ${debt > 0.009 ? 'bg-rose-50/60 border-rose-100' : 'bg-slate-50 border-slate-200'}`}>
-                <div className={`text-[11.5px] font-semibold ${debt > 0.009 ? 'text-rose-700' : 'text-slate-500'}`}>Борг</div>
-                <div className={`text-[15px] font-bold tabular-nums ${debt > 0.009 ? 'text-rose-800' : 'text-slate-400'}`}>{formatMoney(debt, objectCurrency)}</div>
-              </div>
-            </div>
+              )}
+            </dl>
           </>
         ) : project.no_cost ? (
           // Вартість навмисно не вноситься (закрита угода, підряд) — без тривоги
@@ -983,22 +1015,22 @@ export default function ProjectDetailPage() {
             <span className="text-[13px] font-semibold text-slate-600 inline-flex items-center gap-1.5">
               Вартість не вноситься <Tip text="Позначено в редагуванні: закрита угода чи підряд. «Немає вартості угоди» по цьому об'єкту не нагадує." />
             </span>
-            {canEdit && <Btn size="sm" variant="ghost" icon={FaEdit} onClick={() => openEdit('money')}>Змінити</Btn>}
+            {canEdit && ownMoney && <Btn size="sm" variant="ghost" icon={FaEdit} onClick={() => openEdit('money')}>Змінити</Btn>}
           </div>
         ) : (
           <div className="flex items-center justify-between gap-3 rounded-lg bg-amber-50/60 border border-amber-100 px-3 py-2.5">
             <span className="text-[13px] font-semibold text-amber-800">Вартість не вказана</span>
-            {canEdit && <Btn size="sm" variant="outline" icon={FaEdit} onClick={() => openEdit('money')}>Вказати</Btn>}
+            {canEdit && ownMoney && <Btn size="sm" variant="outline" icon={FaEdit} onClick={() => openEdit('money')}>Вказати</Btn>}
           </div>
         )}
 
-        <div className="pt-2 border-t border-slate-100">
+        <div className="pt-3 border-t border-slate-200/80">
           <div className="flex items-center justify-between mb-1.5">
-            <span className={T.label}>Платежі · {payments.length}</span>
-            {!showPaymentModal && auth.can('payments', 'add') && <Btn size="sm" variant="softOk" icon={FaPlus} onClick={openPaymentModal}>Додати</Btn>}
+            <span className="text-[13.5px] font-semibold text-slate-800">Платежі <span className="ml-0.5 text-[12.5px] text-slate-500 tabular-nums">{payments.length}</span></span>
+            {!showPaymentModal && auth.can('payments', 'add') && <button type="button" onClick={openPaymentModal} className={`${T.link} min-h-[32px]`}><FaPlus size={11} /> Платіж</button>}
           </div>
           {showPaymentModal && (
-            <div id="object-payment-form" className="mb-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 scroll-mt-20">
+            <div id="object-payment-form" className="mb-3 p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 scroll-mt-20">
               <div className="text-[14px] font-bold text-slate-900 mb-2.5">Новий платіж</div>
               <PaymentForm installation={{ custom_id: project.custom_id, name: project.name, currency: objectCurrency, exchange_rate: project.exchange_rate }}
                 employeeId={me?.id} onCancel={() => setShowPaymentModal(false)} onSaved={paymentSaved} />
@@ -1016,13 +1048,13 @@ export default function ProjectDetailPage() {
                         {formatMoney(p.amount, payCur)}
                         {converted && <span className="font-normal text-slate-400"> = {formatMoney(p.amount_object, objectCurrency)}</span>}
                       </div>
-                      <div className="text-[11.5px] text-slate-400 break-words">
-                        {formatDate(p.paid_at)}{p.payment_method ? ` · ${methodLabel(p.payment_method)}` : ''}{p.exchange_rate ? ` · курс ${Number(p.exchange_rate)}` : ''}{p.comment ? ` · ${p.comment}` : ''}
+                      <div className="text-[12px] text-slate-500 break-words">
+                        <Dots items={[formatDate(p.paid_at), p.payment_method && methodLabel(p.payment_method), p.exchange_rate && `курс ${Number(p.exchange_rate)}`, p.comment]} />
                       </div>
                     </div>
                     {auth.can('payments', 'delete') && moneyReady && (
                       <button type="button" onClick={() => deletePayment(p)} title="Видалити платіж" aria-label="Видалити платіж"
-                        className="w-8 h-8 flex-shrink-0 rounded-lg flex items-center justify-center text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors">
+                        className="w-8 h-8 flex-shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors">
                         <FaTrash size={11} />
                       </button>
                     )}
@@ -1032,7 +1064,7 @@ export default function ProjectDetailPage() {
             </ul>
           )}
           {payments.length > 3 && (
-            <button type="button" onClick={() => setAllPayments(v => !v)} className="mt-1 text-[12px] font-semibold text-indigo-600 hover:underline">
+            <button type="button" onClick={() => setAllPayments(v => !v)} className={`${T.link} mt-1`}>
               {allPayments ? 'Згорнути' : `Усі ${payments.length}`}
             </button>
           )}
@@ -1043,53 +1075,56 @@ export default function ProjectDetailPage() {
 
   /* --- Станція: факти + матеріали + карта --- */
   const renderStation = () => (
-    <div className={`${T.card} p-4`}>
-      <div className="flex items-center justify-between gap-2 mb-2.5">
-        <h3 className="text-[15px] font-bold text-slate-900">Станція</h3>
+    <div className={`${T.card} p-5`}>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h3 className={T.h2}>Станція</h3>
         {mapLink && (
           <a href={mapLink} target="_blank" rel="noopener noreferrer"
-            className="text-[12px] font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1">
-            <FaMapMarkerAlt size={10} className="text-rose-500" /> {project.gps_link ? 'Точка на карті' : 'На карті'}
+            className={T.link}>
+            <FaMapMarkerAlt size={12} /> {project.gps_link ? 'Точка на карті' : 'На карті'}
           </a>
         )}
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px]">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13.5px]">
         {filledFacts.map(f => (
           <React.Fragment key={f.l}>
             <dt className="text-slate-500">{f.l}</dt>
-            <dd className="font-semibold text-slate-800 text-right break-words">{f.v}</dd>
+            <dd className="font-medium text-slate-800 text-right break-words">{f.v}</dd>
           </React.Fragment>
         ))}
       </dl>
       {emptyFacts.length > 0 && (
-        <p className="mt-2 text-[12px] text-slate-400 leading-snug">
-          Не заповнено: {emptyFacts.map(f => f.l.toLowerCase()).join(', ')}
-          {canEdit && <> · <button type="button" onClick={openEdit} className="font-semibold text-indigo-600 hover:underline">заповнити</button></>}
+        <p className="mt-2.5 text-[12.5px] text-slate-500 leading-snug">
+          Не заповнено: {emptyFacts.map(f => f.l.toLowerCase()).join(', ')}. {canEdit && <button type="button" onClick={openEdit} className="whitespace-nowrap font-semibold text-indigo-600 hover:underline">Заповнити</button>}
         </p>
       )}
 
-      <div className="mt-3 pt-3 border-t border-slate-100">
+      <div className="mt-3 pt-3 border-t border-slate-200/80">
         <div className="flex items-center justify-between gap-2 mb-1.5 text-[13px]">
           <span className="text-slate-500 inline-flex items-center gap-1.5"><FaBoxes size={11} /> Матеріали</span>
-          {readiness == null
+          {!materials
             ? <span className="text-slate-400 text-[12.5px]">специфікації ще немає</span>
-            : <b className="tabular-nums text-slate-900">{readiness}% забезпечено</b>}
+            : <b className="font-semibold tabular-nums text-slate-900">видано {materials.done} з {materials.all}</b>}
         </div>
-        {readiness != null && <Bar segments={[{ pct: readiness, tone: readiness >= 100 ? 'ok' : readiness >= 50 ? 'info' : 'warn' }]} />}
-        <a href={`#/provisioning?obj=${project.custom_id}`} className="mt-1.5 text-[12px] font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1">
-          Забезпечення <FaExternalLinkAlt size={9} />
-        </a>
+        {materials && <Bar segments={[{ pct: (materials.done / materials.all) * 100, tone: 'ok' }]} />}
+        {canSeeMaterials && (
+          <button type="button" onClick={() => setTab('materials')} className={`${T.link} mt-1.5 min-h-[32px]`}>
+            Що є, що видано, що докупити
+          </button>
+        )}
       </div>
     </div>
   );
 
   /* --- Люди: клієнт і відповідальний в одній картці --- */
   const renderPeople = () => (
-    <div className={`${T.card} p-4`}>
+    <div className={`${T.card} p-5`}>
+      <h3 className={`${T.h2} mb-3`}>Контакти</h3>
       {client && (
         <>
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
+          <div className="flex items-start gap-3">
+            <Portrait name={client.name || client.company_name} />
+            <div className="min-w-0 flex-1">
               <div className={T.label}>Клієнт</div>
               <a href={`#/clients/${client.custom_id}`} className="text-[14px] font-semibold text-slate-900 hover:text-indigo-700 break-words">
                 {client.name}
@@ -1104,12 +1139,12 @@ export default function ProjectDetailPage() {
             )}
           </div>
           {client.phone && (
-            <a href={`tel:${client.phone}`} className="mt-2.5 flex items-center justify-center gap-2 h-10 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 text-[13px] font-bold hover:bg-indigo-100">
-              <FaPhone size={11} /> {client.phone}
+            <a href={`tel:${client.phone}`} className="mt-3 flex items-center justify-center gap-2 h-10 rounded-lg border border-slate-300 text-indigo-700 text-[13.5px] font-semibold tabular-nums hover:border-indigo-300 hover:bg-indigo-50/60">
+              <FaPhone size={12} /> {client.phone}
             </a>
           )}
           {client.is_subcontract && client.contractor_company && (
-            <div className="mt-2"><Chip tone="warn">Підряд · {client.contractor_company}</Chip></div>
+            <div className="mt-2"><Chip tone="warn">Підряд: {client.contractor_company}</Chip></div>
           )}
           {client.notes && <p className="mt-2.5 text-[12.5px] text-slate-600 whitespace-pre-wrap break-words"><Linkify>{client.notes}</Linkify></p>}
         </>
@@ -1118,20 +1153,15 @@ export default function ProjectDetailPage() {
         { key: 'manager', label: 'Відповідальний менеджер', icon: FaUserTie, person: owner },
         { key: 'brigadier', label: 'Відповідальний бригадир', icon: FaHardHat, person: brigadier },
       ].map((r, i) => (
-        <div key={r.key} className={`flex items-center gap-3 ${client || i > 0 ? 'mt-3 pt-3 border-t border-slate-100' : ''}`}>
-          <span className="w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center flex-shrink-0">
-            <r.icon size={13} />
-          </span>
+        <div key={r.key} className={`flex items-center gap-3 ${client || i > 0 ? 'mt-3 pt-3 border-t border-slate-200/80' : ''}`}>
+          {r.person ? <Portrait name={r.person.name} /> : (
+            <span className="w-9 h-9 rounded-full border border-dashed border-slate-300 text-slate-400 flex items-center justify-center flex-shrink-0"><r.icon size={13} /></span>
+          )}
           <div className="min-w-0 flex-1">
             <div className={T.label}>{r.label}</div>
             <div className={`text-[14px] font-semibold break-words ${r.person ? 'text-slate-900' : 'text-slate-400'}`}>{r.person?.name || 'Не призначено'}</div>
           </div>
-          {r.person?.phone && (
-            <a href={`tel:${r.person.phone}`} aria-label={`Подзвонити: ${r.person.name}`} title={r.person.phone}
-              className="w-10 h-10 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-slate-50">
-              <FaPhone size={12} />
-            </a>
-          )}
+          <CallLink phone={r.person?.phone} who={r.key === 'manager' ? 'Менеджер' : 'Бригадир'} name={r.person?.name} />
         </div>
       ))}
     </div>
@@ -1143,10 +1173,11 @@ export default function ProjectDetailPage() {
     <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
       <div className="contents lg:block lg:space-y-4 lg:min-w-0">
         <div className="order-1">{renderNext()}</div>
+        {['planning', 'in_progress'].includes(project.status) && <div className="order-1 empty:hidden"><ObjectReady id={project.custom_id} onMaterials={canSeeMaterials ? () => setTab('materials') : null} /></div>}
         {project.notes && (
-          <div className={`${T.card} p-4 order-3`}>
-            <div className={T.label}>Технічні примітки</div>
-            <p className="text-[13.5px] text-slate-700 whitespace-pre-wrap break-words leading-relaxed"><Linkify>{project.notes}</Linkify></p>
+          <div className={`${T.card} p-5 order-3`}>
+            <h3 className={T.h2}>Технічні примітки</h3>
+            <p className="mt-2 text-[13.5px] text-slate-700 whitespace-pre-wrap break-words leading-relaxed"><Linkify>{project.notes}</Linkify></p>
           </div>
         )}
         <div className="order-5">{renderHistory()}</div>
@@ -1154,6 +1185,12 @@ export default function ProjectDetailPage() {
 
       <aside className="contents lg:block lg:space-y-4">
         {seeMoney && <div className="order-2">{renderFinance()}</div>}
+        {canPeek && !peekMoney && (
+          <div className={`${T.card} order-2 px-5 py-3.5 flex items-center justify-between gap-3`}>
+            <h3 className={T.h2}>Оплата</h3>
+            <Btn icon={FaEye} onClick={() => setPeekMoney(true)}>Показати суму</Btn>
+          </div>
+        )}
         <div className="order-4">{renderStation()}</div>
         <div className="order-4">{renderPeople()}</div>
       </aside>
@@ -1162,10 +1199,11 @@ export default function ProjectDetailPage() {
 
   const TABS = [
     { key: 'overview', label: 'Огляд' },
-    { key: 'workflow', label: 'Етапи', badge: `${doneTasks}/${TASK_ORDER.length}` },
+    { key: 'workflow', label: 'Етапи', badge: `${stagesPassed}/${STAGE_GROUPS.length}` },
+    ...(canSeeMaterials ? [{ key: 'materials', label: 'Матеріали' }] : []),
     { key: 'reports', label: 'Звіти монтажу', badge: reports.length ? String(reports.length) : null },
     { key: 'documents', label: 'Документи' },
-    ...(canSeeOffer ? [{ key: 'offer', label: 'КП (оцифровано)' }] : []),
+    ...(canSeeOffer ? [{ key: 'offer', label: 'КП' }] : []),
     ...(canSeeProfit ? [{ key: 'profit', label: 'Прибуток' }] : []),
   ];
 
@@ -1174,70 +1212,62 @@ export default function ProjectDetailPage() {
       <div className="min-h-full pb-16 text-slate-800">
 
         {/* ШАПКА */}
-        <header className="bg-white border-b border-slate-200">
-          <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-3">
-            <button type="button" onClick={goBack} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-500 hover:text-slate-800">
-              <FaArrowLeft size={10} /> Об'єкти · {currentLabel}
-            </button>
+        <header className="max-w-[1500px] mx-auto px-3 sm:px-7 pt-4 sm:pt-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+            <button type="button" onClick={goBack} className={T.link}><FaArrowLeft size={12} /> До об'єктів</button>
+            <span aria-hidden="true" className="text-slate-300">/</span>
+            <span className="text-slate-600 tabular-nums">СЕС-{project.custom_id}</span>
+          </div>
 
-            <div className="mt-1.5 flex flex-col md:flex-row md:items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h1 className="text-[22px] sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
-                  <span className="font-mono text-[15px] sm:text-[17px] text-slate-400 font-semibold mr-2">СЕС-{project.custom_id}</span>
-                  {project.name || client?.company_name || client?.name || `Об'єкт #${project.custom_id}`}
-                </h1>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {kw(project.capacity_kw) && <Chip tone="warn" icon={FaSun}>{kw(project.capacity_kw)}</Chip>}
-                  {project.station_type && <Chip>{project.station_type}</Chip>}
-                  {client?.populated_place && <Chip icon={FaMapMarkerAlt}>{client.populated_place}</Chip>}
-                  {project.working_company && <Chip tone={getCompany(project.working_company).tone}>{getCompany(project.working_company).short}</Chip>}
-                  {project.bank === 'Так' && <Chip>Банк{project.bank_name ? ` · ${project.bank_name}` : ''}</Chip>}
-                  {(project.status !== 'planning' && project.status !== 'in_progress') && <Chip tone={status.tone}>{status.label}</Chip>}
-                  {isObjectActive(project.status) && project.status !== 'on_hold' && (
-                    <Chip tone={ageTone(idleDays) === 'neutral' ? 'accent' : ageTone(idleDays)}>
-                      {currentLabel}{stageDays != null ? ` · ${stageDays} дн` : ''}
-                    </Chip>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {client?.phone && (
-                  <a href={`tel:${client.phone}`}
-                    className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border bg-white text-slate-700 hover:bg-slate-50 border-slate-300 text-[12.5px] font-bold">
-                    <FaPhone size={11} /> Подзвонити
-                  </a>
+          <div className="mt-3.5 flex flex-col md:flex-row md:items-start justify-between gap-x-5 gap-y-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <h1 className={`${T.h1} min-w-0 break-words`}>{project.name || client?.company_name || client?.name || `Об'єкт #${project.custom_id}`}</h1>
+                {isObjectActive(project.status) && project.status !== 'on_hold' && (
+                  <StageName stage={project.workflow_stage}>
+                    <span>{currentLabel}{stageDays != null && <span className={`font-normal ${ageTone(idleDays) === 'danger' ? 'text-rose-700' : ageTone(idleDays) === 'warn' ? 'text-amber-700' : 'text-slate-500'}`}> · {stageDays} дн</span>}</span>
+                  </StageName>
                 )}
-                {canEdit && <Btn variant="primary" icon={FaEdit} onClick={openEdit}>Редагувати</Btn>}
+                {(project.status !== 'planning' && project.status !== 'in_progress') && <Chip tone={status.tone}>{status.label}</Chip>}
+              </div>
+              <div className="mt-2 text-[13.5px] text-slate-600">
+                <Dots items={[
+                  client?.populated_place,
+                  project.working_company && getCompany(project.working_company).short,
+                  project.station_type,
+                  kw(project.capacity_kw),
+                  project.bank === 'Так' && `Банк${project.bank_name ? `: ${project.bank_name}` : ''}`,
+                ]} />
               </div>
             </div>
 
-            {/* Вкладки */}
-            <nav className="mt-3 flex gap-1 overflow-x-auto no-scrollbar">
-              {TABS.map(t => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setTab(t.key)}
-                  className={`flex items-center gap-1.5 px-3 h-10 text-[13.5px] whitespace-nowrap border-b-2 transition-colors
-                    ${tab === t.key ? 'border-indigo-600 text-indigo-700 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'}`}
-                >
-                  {t.label}
-                  {t.badge && <span className="text-[11px] font-semibold text-slate-400 tabular-nums">{t.badge}</span>}
-                </button>
-              ))}
-            </nav>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <CallLink phone={client?.phone} who="Клієнт" name={client?.name} />
+              {canEdit && <Btn icon={FaEdit} onClick={openEdit}>Редагувати</Btn>}
+            </div>
           </div>
+
+          {/* Вкладки: на комп'ютері рядком, на телефоні — гортаються вбік */}
+          <nav className={`${T.tabs} mt-4 !flex-nowrap overflow-x-auto no-scrollbar`}>
+            {TABS.map(t => (
+              <button key={t.key} type="button" aria-current={tab === t.key ? 'page' : undefined} onClick={() => setTab(t.key)} className={`${pageTab(tab === t.key)} !mb-0`}>
+                {t.label}
+                {t.badge && <span className="text-[12px] font-medium text-slate-500 tabular-nums">{t.badge}</span>}
+              </button>
+            ))}
+          </nav>
         </header>
 
-        <main className="max-w-[1500px] mx-auto p-3 sm:p-6 space-y-4">
+        <main className="max-w-[1500px] mx-auto p-3 sm:px-7 sm:py-5 space-y-4">
           {tab === 'overview' && (
             <>
               {renderStepper()}
               {renderOverview()}
+              <LeadHistory installationId={project.custom_id} showMoney={canSeeMoney(auth, project)} />
             </>
           )}
-          {tab === 'workflow' && <ProjectWorkflow project={project} />}
+          {tab === 'workflow' && <ObjectStages project={project} openStage={params.get('s')} onTab={setTab} onChanged={() => { loadProject(); loadWorkflow(); loadMaterials(); }} />}
+          {tab === 'materials' && canSeeMaterials && <ObjectMaterials id={project.custom_id} onChanged={loadMaterials} />}
           {tab === 'documents' && <ProjectDocuments project={project} />}
           {tab === 'reports' && <ObjectReports project={project} />}
           {tab === 'profit' && canSeeProfit && <ObjectProfitPanel installationId={project.custom_id} employeeId={me?.id} />}
@@ -1306,7 +1336,7 @@ export default function ProjectDetailPage() {
           </div>
 
           {/* Гроші угоди: вартість, валюта, курс угоди; або «вартість не вноситься» */}
-          {seeMoney && (
+          {ownMoney && (
             <div id="edit-money" className="space-y-2.5 scroll-mt-20">
               <span className={T.label}>Гроші угоди</span>
               <div className={`${T.inset} p-3 space-y-3`}>

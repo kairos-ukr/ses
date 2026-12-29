@@ -12,10 +12,10 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     FaPlus, FaCut, FaExchangeAlt, FaLayerGroup, FaCheckCircle,
     FaTrash, FaBoxOpen
-} from 'react-icons/fa';
+} from '../../ui/icons';
 import { supabase } from '../../supabaseClient';
 import { useAuth } from '../../AuthProvider';
-import {
+import { Dots,
     T, TONE, Btn, IconBtn, Chip, Modal, Field, Bar, Skeleton,
     useToast, useConfirm, humanError, num, useAutoFocus,
 } from '../../ui';
@@ -271,7 +271,7 @@ export default function LotsPanel({ item, warehouseId, warehouses = [], onChange
                     {stats.count} {lotWordPlural}
                 </span>
                 <span className="text-[12.5px] text-slate-500 tabular-nums">
-                    · разом <b className="text-slate-800">{num(stats.total)}</b> {unitName}
+                    разом <b className="text-slate-800">{num(stats.total)}</b> {unitName}
                 </span>
                 {stats.whole > 0 && <Chip tone="ok">цілих {stats.whole}</Chip>}
                 {stats.opened > 0 && <Chip tone="info">почато {stats.opened}</Chip>}
@@ -309,20 +309,19 @@ export default function LotsPanel({ item, warehouseId, warehouses = [], onChange
                                 className={`${T.cardFlat} px-2.5 py-2 ${isActive ? '' : 'opacity-55'}`}
                             >
                                 <div className="flex items-center gap-2 mb-1.5">
-                                    <span className="font-mono text-[11px] font-bold text-slate-800 tracking-wide">{lot.label}</span>
+                                    <span className="tabular-nums text-[11px] font-bold text-slate-800 tracking-wide">{lot.label}</span>
                                     <Chip tone={tone}>{lotLabel(lot)}</Chip>
                                     <span className="ml-auto text-[13px] font-black tabular-nums text-slate-900">
                                         {num(remaining)}
-                                        <span className="text-[9px] font-bold text-slate-400 ml-0.5">{unitName}</span>
+                                        <span className="text-[12px] font-bold text-slate-400 ml-0.5">{unitName}</span>
                                     </span>
                                 </div>
 
                                 <Bar segments={[{ pct, tone }]} className="mb-1" />
 
                                 <div className="flex items-center gap-2">
-                                    <span className="text-[10px] text-slate-400 tabular-nums">
-                                        із {num(initial)}
-                                        {lot.batch_code && <span className="ml-1.5">· партія {lot.batch_code}</span>}
+                                    <span className="text-[12px] text-slate-400 tabular-nums">
+                                        <Dots items={[`із ${num(initial)}`, lot.batch_code && `партія ${lot.batch_code}`]} />
                                     </span>
                                     {isActive && (
                                         <span className="ml-auto flex items-center gap-1">
@@ -463,7 +462,7 @@ export default function LotsPanel({ item, warehouseId, warehouses = [], onChange
                                     <div key={lot.id}
                                         className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border transition-colors
                                             ${taking > 0 ? 'border-indigo-300 bg-indigo-50/50' : 'border-slate-200 bg-white'}`}>
-                                        <span className="font-mono text-[11px] font-bold text-slate-800 w-20 flex-shrink-0">{lot.label}</span>
+                                        <span className="tabular-nums text-[11px] font-bold text-slate-800 w-20 flex-shrink-0">{lot.label}</span>
                                         <Chip tone={lotTone(lot)}>{lotLabel(lot)}</Chip>
                                         <span className="text-[11.5px] text-slate-500 tabular-nums ml-auto whitespace-nowrap">
                                             є <b className="text-slate-800">{num(remaining)}</b>

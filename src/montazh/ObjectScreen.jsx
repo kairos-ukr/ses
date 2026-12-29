@@ -15,10 +15,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { FaRoute, FaPhone, FaFilePdf, FaFileAlt, FaCube, FaShieldAlt, FaBoxOpen, FaPaperPlane, FaLock } from 'react-icons/fa';
+import { FaCheck, FaRoute, FaPhone, FaFilePdf, FaFileAlt, FaCube, FaShieldAlt, FaBoxOpen, FaPaperPlane, FaLock } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { Linkify, useToast, humanError } from '../ui';
+import { Dots, Linkify, useToast, humanError } from '../ui';
 import { getStageGroupLabel, tasksOfGroup, taskStatusMeta } from '../domain/stages';
 import {
     useMontazh, isoDay, shiftDay, relDay, OBJECT_FIELDS, objectTitle, placeOf, kwText, routeLink, telLink,
@@ -130,7 +130,7 @@ function InfoTab({ obj }) {
             <Label>Клієнт</Label>
             <div className="text-[17px] font-bold break-words">{obj.client?.name || obj.name || '—'}</div>
             {(obj.client?.phone || placeOf(obj)) && (
-                <div className="text-[14.5px] text-slate-600 mt-0.5 break-words">{[obj.client?.phone, placeOf(obj)].filter(Boolean).join(' · ')}</div>
+                <div className="text-[14.5px] text-slate-600 mt-0.5 break-words"><Dots items={[obj.client?.phone, placeOf(obj)]} /></div>
             )}
             {(tel || route) && (
                 <div className={`grid gap-2 mt-3 ${route && tel ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -155,7 +155,7 @@ function InfoTab({ obj }) {
                 {steps.map(t => {
                     const m = taskStatusMeta(t.key, stages[t.key]);
                     const tone = m.done ? 'ok' : (m.key === 'started' ? 'warn' : 'neutral');
-                    return <Pill key={t.key} tone={tone}>{t.short}{m.done ? ' ✓' : m.key === 'started' ? ' · в роботі' : ''}</Pill>;
+                    return <Pill key={t.key} tone={tone} icon={m.done ? FaCheck : undefined}>{t.short}{!m.done && m.key === 'started' ? ' · в роботі' : ''}</Pill>;
                 })}
             </div>
         </Card>
@@ -325,7 +325,7 @@ function MaterialsTab({ objId }) {
                         const tone = got >= need - 1e-9 ? 'ok' : got > 0 ? 'warn' : 'neutral';
                         const label = got >= need - 1e-9 ? 'видано' : got > 0 ? `видано ${qty(got)}` : 'ще ні';
                         return (
-                            <div key={it.id} className={`flex items-center gap-2.5 py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                            <div key={it.id} className={`flex items-center gap-2.5 py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                                 <div className="min-w-0 flex-1 text-[14.5px] text-slate-800 break-words">{name || '—'}</div>
                                 <b className="text-[14.5px] tabular-nums whitespace-nowrap">{qty(need)}{unit ? ` ${unit}` : ''}</b>
                                 <Pill tone={tone}>{label}</Pill>
@@ -377,7 +377,7 @@ function NotesTab({ objId }) {
             <Card>
                 <textarea value={text} onChange={e => setText(e.target.value)} rows={3}
                     placeholder="Що важливо знати по об'єкту: ключі, доступ, побажання клієнта…"
-                    className="w-full rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none px-3 py-2.5 text-[15px] resize-y" />
+                    className="w-full rounded-xl border border-slate-300 focus:border-indigo-500 outline-none px-3 py-2.5 text-[15px] resize-y" />
                 <Big tone="main" small className="mt-2" icon={FaPaperPlane} onClick={add} disabled={busy || !text.trim()}>
                     {busy ? 'Зберігаю…' : 'Додати нотатку'}
                 </Big>
@@ -386,9 +386,9 @@ function NotesTab({ objId }) {
         {list === null ? <Loading /> : sorted.length === 0 ? <Card><Empty>Нотаток ще немає</Empty></Card> : (
             <Card>
                 {sorted.map((n, i) => (
-                    <div key={n.id} className={`py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                    <div key={n.id} className={`py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                         <div className="text-[15px] text-slate-900 whitespace-pre-line break-words"><Linkify>{n.message_text}</Linkify></div>
-                        <div className="text-[12.5px] text-slate-500 mt-0.5">{[n.author_name, relDay(isoDay(new Date(n.created_at))).toLowerCase()].filter(Boolean).join(' · ')}</div>
+                        <div className="text-[12.5px] text-slate-500 mt-0.5"><Dots items={[n.author_name, relDay(isoDay(new Date(n.created_at))).toLowerCase()]} /></div>
                     </div>
                 ))}
             </Card>

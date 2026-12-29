@@ -10,7 +10,7 @@
 
 import { supabase } from '../supabaseClient';
 import { fetchAll } from '../utils/fetchAll';
-import { STAGE_GROUPS, normalizeGroupKey } from './stages';
+import { STAGE_GROUPS, normalizeGroupKey, FIRST_AGREED_STAGE } from './stages';
 
 /* «Без руху» (жодної дії: етап, платіж, коментар, КП, звіт бригади, день у
  * графіку, «Робота йде»): понад 14 днів — варто глянути, понад 30 — горить.
@@ -77,12 +77,12 @@ export const debtOf = (o) => Math.max(0, costOf(o) - paidOf(o));
 /**
  * Дебіторка — гроші, які клієнт уже винен, а не просто сума КП:
  * об'єкт не втрачений, є вартість і недоплата, і клієнт уже погодився
- * (почав платити, дійшли до обладнання або об'єкт завершено).
+ * (почав платити, дійшли до комплектації або об'єкт завершено).
  */
 export const isReceivable = (o) => {
     if (!o || o.status === 'lost' || o.status === 'cancelled') return false;
     if (costOf(o) <= 0 || debtOf(o) <= 0.009) return false;
-    return o.status === 'completed' || paidOf(o) > 0 || stageIndex(o.workflow_stage) >= stageIndex('equipment');
+    return o.status === 'completed' || paidOf(o) > 0 || stageIndex(o.workflow_stage) >= stageIndex(FIRST_AGREED_STAGE);
 };
 
 /* ---------------------------------------------------------------------

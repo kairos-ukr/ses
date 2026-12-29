@@ -12,16 +12,18 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     FaPlus, FaEdit, FaInfoCircle, FaFileInvoiceDollar,
-    FaBuilding, FaHardHat, FaChevronDown, FaTruckLoading, FaFileExcel,
+    FaHardHat, FaChevronDown, FaTruckLoading, FaFileExcel,
     FaMoneyBillAlt, FaShoppingCart, FaWarehouse, FaCheck, FaBan,
     FaShieldAlt, FaArrowDown,
-} from 'react-icons/fa';
+} from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import { SUPPLY_TARGET_STATUSES } from '../domain/objects';
 import { nomFullName } from '../domain/nomenclature';
 import { useAuth } from '../AuthProvider';
 import PurchaseOrderModal from './PurchaseOrderModal';
-import {
+import InvoiceImport from './supply/InvoiceImport';
+import { hasPriceOnlyInvoices } from '../utils/features';
+import { Dots,
     T, Btn, IconBtn, Chip, Card, Field, Picker, Bar, EmptyState,
     Skeleton, Modal, useToast, useConfirm, humanError, num, useIsMobile,
 } from '../ui';
@@ -32,7 +34,10 @@ const ORDER_STATUS = {
     partially_received: { label: 'Приїхало частково', tone: 'warn' },
     received: { label: 'Отримано', tone: 'ok' },
     cancelled: { label: 'Скасовано', tone: 'danger' },
+    price_only: { label: 'Лише ціни', tone: 'neutral' },
 };
+// Рахунок, внесений заради цін: товару по ньому не чекаємо й боргу не рахуємо
+const stateOf = (o) => (o.price_only && o.status !== 'cancelled' ? 'price_only' : o.status);
 
 const PAYMENT_TYPES = { bank_transfer: 'Банк. переказ', vat: 'З ПДВ', no_vat: 'Без ПДВ', fop: 'Рахунок ФОП', cash: 'Готівка' };
 const PAYMENT_PURPOSES = { advance: 'Аванс', partial: 'Часткова', post: 'Постоплата', realization: 'Реалізація' };
@@ -40,8 +45,9 @@ const CURRENCIES = ['UAH', 'USD', 'EUR'];
 
 const money = (v, cur) => `${new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 }).format(Number(v) || 0)} ${cur || ''}`.trim();
 
-export default function PurchasesPage({ externalSearch = '', externalActionTrigger = 0 }) {
-    const { employee, loading: authLoading } = useAuth();
+export default function PurchasesPage({ externalSearch = '', externalActionTrigger = 0, prefill = null, onPrefillUsed }) {
+    const { employee, can, loading: authLoading } = useAuth();
+    const canAdd = can('purchases', 'add');
     const toast = useToast();
     const confirm = useConfirm();
     // Картки замість таблиці на всьому, що вужче за ноутбук (і телефон в альбомній орієнтації)
@@ -60,6 +66,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
     const [statusFilter, setStatusFilter] = useState('all');
     const [expandedId, setExpandedId] = useState(null);
     const [requestsOpen, setRequestsOpen] = useState(true);
+    const [autoOpen, setAutoOpen] = useState(false);      // старі автоматичні заявки — згорнуті
     // Позиції, що опустились нижче мінімального залишку (після міграції stock_rules)
     const [belowMin, setBelowMin] = useState([]);
     const [belowMinOpen, setBelowMinOpen] = useState(true);
@@ -67,9 +74,12 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
 
     // Модалка замовлення
     const [poModal, setPoModal] = useState(false);
-    const [poMode, setPoMode] = useState('manual');
     const [poEdit, setPoEdit] = useState(null);
-    const [poFile, setPoFile] = useState(null);
+    // Рахунки з Excel: файли, які щойно вибрали, і чи відкрито екран внесення
+    const [invoiceFiles, setInvoiceFiles] = useState([]);
+    const [importing, setImporting] = useState(false);
+    const [priceOnlyReady, setPriceOnlyReady] = useState(false);
+    useEffect(() => { hasPriceOnlyInvoices().then(setPriceOnlyReady); }, []);
     const fileRef = useRef(null);
 
     // Оплати та приймання
@@ -81,7 +91,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
     const prevTrigger = useRef(externalActionTrigger);
     useEffect(() => {
         if (externalActionTrigger > prevTrigger.current) {
-            setPoEdit(null); setPoFile(null); setPoMode('manual'); setPoModal(true);
+            setPoEdit(null); setPoModal(true);
         }
         prevTrigger.current = externalActionTrigger;
     }, [externalActionTrigger]);
@@ -94,7 +104,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
             const [supRes, instRes, nomRes, catRes, whRes, memRes, reqRes, minRes] = await Promise.all([
                 supabase.from('suppliers').select('id, name').order('name'),
                 supabase.from('installations').select('custom_id, name, status').in('status', SUPPLY_TARGET_STATUSES),
-                supabase.from('nomenclature').select('id, name, sku, brand, model, technical_characteristics, category_id, type, package_name, package_multiplier, unit:units(name)').eq('is_active', true).order('name'),
+                supabase.from('nomenclature').select('id, name, sku, brand, model, technical_characteristics, category_id, type, package_name, package_multiplier, cost_price, cost_currency, unit:units(name)').eq('is_active', true).order('name'),
                 supabase.from('categories').select('*'),
                 supabase.from('warehouses').select('id, name').eq('is_active', true).order('name'),
                 supabase.from('supplier_mappings').select('*'),
@@ -140,6 +150,16 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
 
     useEffect(() => { if (!authLoading) loadData(); }, [authLoading, loadData]);
 
+    // Прийшли з «Що докупити» з вибраними позиціями — одразу нове замовлення з ними.
+    // Чекаємо довідник: без нього форма не знає назв
+    useEffect(() => {
+        if (!prefill?.length || !nomenclatures.length) return;
+        setPoEdit(null);
+        setPoPrefill({ items: prefill, note: "За потребою об'єктів" });
+        setPoModal(true);
+        onPrefillUsed?.();
+    }, [prefill, nomenclatures.length, onPrefillUsed]);
+
     /* ---------------- РОЗРАХУНКИ ---------------- */
 
     /** Платіж в іншій валюті переводимо у валюту замовлення */
@@ -176,14 +196,14 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
 
     const counts = useMemo(() => {
         const c = { all: orders.length };
-        Object.keys(ORDER_STATUS).forEach(k => { c[k] = orders.filter(o => o.status === k).length; });
+        Object.keys(ORDER_STATUS).forEach(k => { c[k] = orders.filter(o => stateOf(o) === k).length; });
         return c;
     }, [orders]);
 
     const filtered = useMemo(() => {
         const term = externalSearch.trim().toLowerCase();
         return orders.filter(o => {
-            if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+            if (statusFilter !== 'all' && stateOf(o) !== statusFilter) return false;
             if (!term) return true;
             return (o.order_number || '').toLowerCase().includes(term)
                 || (o.supplier?.name || '').toLowerCase().includes(term)
@@ -195,6 +215,10 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
     const nomById = useMemo(() => new Map(nomenclatures.map(n => [n.id, n])), [nomenclatures]);
 
     /* ---------------- ЗАЯВКИ ВІД ОБ'ЄКТІВ ---------------- */
+
+    // Автоматичні (захист, осінь 2026) не змішуємо з тим, що просять люди: потребу й так видно в «Що докупити»
+    const manualRequests = requests.filter(r => r.source !== 'auto_protection');
+    const autoRequests = requests.filter(r => r.source === 'auto_protection');
 
     const resolveRequest = async (reqId, status) => {
         try {
@@ -222,8 +246,6 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
             .map(r => ({ nomenclature_id: r.nomenclature_id, quantity: Number(r.to_order) }));
         if (!items.length) return toast('Дозамовляти нічого — усе вже їде на склад', 'info');
         setPoEdit(null);
-        setPoFile(null);
-        setPoMode('manual');
         setPoPrefill({ items, note: 'Поповнення до мінімального залишку' });
         setPoModal(true);
     };
@@ -245,10 +267,11 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
     };
 
     const onExcelPick = (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setPoFile(file); setPoMode('import'); setPoEdit(null); setPoModal(true);
-        if (fileRef.current) fileRef.current.value = '';
+        const list = [...(e.target.files || [])];
+        e.target.value = '';
+        if (!list.length) return;
+        setInvoiceFiles(list);
+        setImporting(true);
     };
 
     /* ---------------- ОПЛАТИ ---------------- */
@@ -458,7 +481,8 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
     );
 
     const OrderActions = ({ order, full }) => {
-        const canReceive = ['sent', 'partially_received', 'draft'].includes(order.status)
+        const priceOnly = stateOf(order) === 'price_only';
+        const canReceive = !priceOnly && ['sent', 'partially_received', 'draft'].includes(order.status)
             && (order.items || []).some(i => receivedQty(i) < parseFloat(i.quantity));
         const cls = full ? 'grid grid-cols-2 gap-2' : 'flex items-center justify-end gap-1';
         return (
@@ -467,10 +491,10 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                     <Btn size={full ? 'md' : 'sm'} variant="ok" icon={FaTruckLoading}
                         onClick={() => openReceiving(order)}>Прийняти</Btn>
                 )}
-                <Btn size={full ? 'md' : 'sm'} variant="softWarn" icon={FaMoneyBillAlt}
-                    onClick={() => openPayments(order)}>Оплати</Btn>
+                {!priceOnly && <Btn size={full ? 'md' : 'sm'} variant="softWarn" icon={FaMoneyBillAlt}
+                    onClick={() => openPayments(order)}>Оплати</Btn>}
                 <Btn size={full ? 'md' : 'sm'} variant="outline" icon={FaEdit}
-                    onClick={() => { setPoEdit(order); setPoMode('manual'); setPoFile(null); setPoModal(true); }}>
+                    onClick={() => { setPoEdit(order); setPoModal(true); }}>
                     Редагувати
                 </Btn>
             </div>
@@ -481,18 +505,45 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
 
     /* ---------------- РЕНДЕР ---------------- */
 
+    const orderModal = (
+        <PurchaseOrderModal
+            isOpen={poModal}
+            onClose={() => { setPoModal(false); setPoEdit(null); setPoPrefill(null); }}
+            onSuccess={() => { setPoModal(false); setPoEdit(null); setPoPrefill(null); loadData(); }}
+            editOrder={poEdit}
+            prefillItems={poPrefill?.items || null}
+            prefillNote={poPrefill?.note || ''}
+            dictionaries={{ suppliers, installations, nomenclatures, categories, systemMemory }}
+            employee={employee}
+            showToast={toast}
+            onAddSupplier={quickAddSupplier}
+        />
+    );
+
+    // Внесення рахунків — на місці списку, без вікна
+    if (importing) {
+        return (<>
+            <InvoiceImport files={invoiceFiles} onFilesTaken={(list = []) => setInvoiceFiles(list)}
+                dictionaries={{ suppliers, installations, nomenclatures, categories, systemMemory }}
+                orders={orders} employee={employee} priceOnlyReady={priceOnlyReady}
+                onClose={() => setImporting(false)}
+                onSaved={(all) => { loadData(); if (all) setImporting(false); }} />
+            {orderModal}
+        </>);
+    }
+
     return (
         <div className="flex flex-col h-full w-full gap-2.5">
 
             {/* ---------- ФІЛЬТРИ ТА ДІЇ ---------- */}
             <Card pad="p-2.5" className="flex-none">
-                <div className="flex items-center gap-1.5 overflow-x-auto">
-                    {[['all', 'Всі'], ...Object.entries(ORDER_STATUS).map(([k, v]) => [k, v.label])].map(([k, label]) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {[['all', 'Всі'], ...Object.entries(ORDER_STATUS).filter(([k]) => k !== 'price_only' || counts[k]).map(([k, v]) => [k, v.label])].map(([k, label]) => (
                         <button
                             key={k} onClick={() => setStatusFilter(k)}
                             className={`px-2.5 h-8 rounded-lg text-[11.5px] font-bold whitespace-nowrap border transition-colors flex-shrink-0
                                 ${statusFilter === k
-                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                                     : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}`}
                         >
                             {label}
@@ -503,28 +554,22 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                     ))}
 
                     <div className="ml-auto flex items-center gap-1.5 flex-shrink-0 pl-2">
-                        <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" onChange={onExcelPick} className="hidden" />
-                        <Btn variant="softOk" icon={FaFileExcel} onClick={() => fileRef.current?.click()}>
-                            <span className="hidden sm:inline">Імпорт</span>
-                        </Btn>
-                        <Btn variant="accent" icon={FaPlus}
-                            onClick={() => { setPoEdit(null); setPoFile(null); setPoMode('manual'); setPoModal(true); }}>
-                            <span className="hidden sm:inline">Замовлення</span>
-                        </Btn>
+                        <input ref={fileRef} type="file" multiple accept=".xlsx,.xls" onChange={onExcelPick} className="hidden" />
+                        {canAdd && <Btn variant="softOk" icon={FaFileExcel} onClick={() => fileRef.current?.click()}>Рахунки з Excel</Btn>}
                     </div>
                 </div>
             </Card>
 
             {/* ---------- ЗАЯВКИ ВІД ОБ'ЄКТІВ ---------- */}
             {requests.length > 0 && (
-                <Card pad="p-0" className="flex-none border-orange-200 overflow-hidden">
-                    <button
+                <Card pad="p-0" className={`flex-none overflow-hidden ${manualRequests.length ? 'border-orange-200' : ''}`}>
+                    {manualRequests.length > 0 && <button
                         onClick={() => setRequestsOpen(v => !v)}
                         className="w-full px-3 py-2.5 bg-orange-50 flex items-center gap-2 text-left"
                     >
                         <FaShoppingCart className="text-orange-500 flex-shrink-0" size={13} />
                         <span className="text-[13px] font-bold text-orange-900">Заявки від об'єктів</span>
-                        <Chip tone="warn">{requests.length}</Chip>
+                        <Chip tone="warn">{manualRequests.length}</Chip>
                         <span className="text-[11px] text-orange-700/70 hidden md:inline ml-2">
                             менеджери об'єктів просять закупити
                         </span>
@@ -532,11 +577,11 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                             className={`ml-auto text-orange-400 transition-transform ${requestsOpen ? 'rotate-180' : ''}`}
                             size={12}
                         />
-                    </button>
+                    </button>}
 
-                    {requestsOpen && (
+                    {(requestsOpen || !manualRequests.length) && (
                         <div className="divide-y divide-orange-100 sm:max-h-64 sm:overflow-y-auto">
-                            {requests.map(r => {
+                            {[...manualRequests, ...(autoOpen ? autoRequests : [])].map(r => {
                                 const nom = nomById.get(r.nomenclature_id);
                                 return (
                                     // Назва повністю (на телефоні — у кілька рядків), кнопки — окремим рядком під нею
@@ -547,16 +592,16 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                                 {nom?.fullName || `Номенклатура #${r.nomenclature_id}`}
                                             </div>
                                             <div className="text-[10.5px] text-slate-400 flex items-center gap-1.5 flex-wrap">
-                                                <span>СЕС-{r.installation_custom_id} · {new Date(r.created_at).toLocaleDateString('uk-UA')}</span>
+                                                <Dots items={[`СЕС-${r.installation_custom_id}`, new Date(r.created_at).toLocaleDateString('uk-UA')]} />
                                                 {r.source === 'auto_protection' && (
-                                                    <Chip tone="info" icon={FaShieldAlt}>авто · захист</Chip>
+                                                    <Chip tone="info" icon={FaShieldAlt}>автоматично, захист</Chip>
                                                 )}
                                                 {r.note && r.source !== 'auto_protection' && <span className="italic">{r.note}</span>}
                                             </div>
                                         </div>
                                         <span className="text-[14px] font-black tabular-nums text-orange-700 flex-shrink-0 whitespace-nowrap">
                                             {num(r.quantity)}
-                                            <span className="text-[10px] text-orange-400 ml-0.5">{nom?.unit?.name || 'шт'}</span>
+                                            <span className="text-[12px] text-orange-400 ml-0.5">{nom?.unit?.name || 'шт'}</span>
                                         </span>
                                         </div>
                                         <div className="flex items-center justify-end gap-1 flex-shrink-0">
@@ -571,6 +616,12 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                     </div>
                                 );
                             })}
+                            {autoRequests.length > 0 && (
+                                <button type="button" onClick={() => setAutoOpen(v => !v)} aria-expanded={autoOpen}
+                                    className="w-full px-3 min-h-[40px] text-left text-[12.5px] font-semibold text-slate-500 hover:bg-orange-50/40">
+                                    {autoOpen ? 'Сховати старі автоматичні' : `Старі автоматичні заявки: ${autoRequests.length}`}
+                                </button>
+                            )}
                         </div>
                     )}
                 </Card>
@@ -619,7 +670,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                             <div className="text-[11px] font-semibold text-slate-400">дозамовити</div>
                                             <div className="text-[13px] font-black tabular-nums text-rose-700">
                                                 {num(r.to_order)}
-                                                <span className="text-[9px] text-rose-400 ml-0.5">{unit}</span>
+                                                <span className="text-[12px] text-rose-400 ml-0.5">{unit}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -636,16 +687,16 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                     <EmptyState
                         icon={FaFileInvoiceDollar}
                         title="Замовлень немає"
-                        hint="Створіть замовлення вручну або імпортуйте рахунок постачальника з Excel."
+                        hint="Створіть замовлення вручну або додайте рахунки постачальників з Excel."
                     >
-                        <Btn variant="softOk" icon={FaFileExcel} onClick={() => fileRef.current?.click()}>Імпорт з Excel</Btn>
+                        {canAdd && <Btn variant="softOk" icon={FaFileExcel} onClick={() => fileRef.current?.click()}>Рахунки з Excel</Btn>}
                         <Btn variant="accent" icon={FaPlus}
-                            onClick={() => { setPoEdit(null); setPoFile(null); setPoMode('manual'); setPoModal(true); }}>
+                            onClick={() => { setPoEdit(null); setPoModal(true); }}>
                             Нове замовлення
                         </Btn>
                     </EmptyState>
                 ) : (
-                    <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70">
                         {filtered.map(order => {
                             const s = orderStats(order);
                             const open = expandedId === order.id;
@@ -665,22 +716,13 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-2 flex-wrap">
                                                         <span className="text-[13px] font-bold text-slate-900">{order.order_number}</span>
-                                                        <StatusChip status={order.status} />
+                                                        <StatusChip status={stateOf(order)} />
                                                         {order.installation && (
                                                             <Chip tone="accent" icon={FaHardHat}>{order.installation.name}</Chip>
                                                         )}
                                                     </div>
-                                                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                                        <FaBuilding className="text-slate-400" size={9} />
-                                                        {order.supplier?.name || 'Постачальник не вказаний'}
-                                                        <span className="text-slate-300">·</span>
-                                                        {new Date(order.order_date).toLocaleDateString('uk-UA')}
-                                                        {order.invoice_number && (
-                                                            <>
-                                                                <span className="text-slate-300">·</span>
-                                                                рахунок {order.invoice_number}
-                                                            </>
-                                                        )}
+                                                    <div className="text-[12px] text-slate-500 mt-0.5 break-words">
+                                                        <Dots items={[order.supplier?.name || 'Постачальник не вказаний', new Date(order.order_date).toLocaleDateString('uk-UA'), order.invoice_number && `рахунок ${order.invoice_number}`]} />
                                                     </div>
                                                 </div>
                                             </button>
@@ -693,12 +735,12 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                                         {money(s.cost, order.currency)}
                                                     </div>
                                                 </div>
-                                                <div className="text-right w-24">
-                                                    <div className={`text-[9px] font-black uppercase tracking-wider ${s.debt > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+                                                {stateOf(order) !== 'price_only' && <><div className="text-right w-24">
+                                                    <div className={`text-[11px] font-semibold ${s.debt > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
                                                         {s.debt > 0 ? 'Борг' : 'Оплачено'}
                                                     </div>
                                                     <div className={`text-[13px] font-black tabular-nums ${s.debt > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                                        {s.debt > 0 ? money(s.debt, order.currency) : '✓'}
+                                                        {s.debt > 0 ? money(s.debt, order.currency) : <FaCheck size={12} className="inline-block" aria-label="так" />}
                                                     </div>
                                                     <Bar className="mt-1" segments={[{ pct: s.paidPct, tone: s.debt > 0 ? 'warn' : 'ok' }]} />
                                                 </div>
@@ -708,7 +750,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                                         {Math.round(s.recvPct)}%
                                                     </div>
                                                     <Bar className="mt-1" segments={[{ pct: s.recvPct, tone: s.recvPct >= 100 ? 'ok' : 'info' }]} />
-                                                </div>
+                                                </div></>}
                                             </div>
                                         </div>
 
@@ -721,17 +763,17 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                         <div className="px-3 pb-3 space-y-2">
                                             <div className={T.label}>
                                                 Позиції ({(order.items || []).length})
-                                                {s.pendingItems > 0 && (
+                                                {s.pendingItems > 0 && stateOf(order) !== 'price_only' && (
                                                     <span className="text-amber-600 ml-2 normal-case tracking-normal">
-                                                        · {s.pendingItems} ще не приїхало
+                                                        {s.pendingItems} ще не приїхало
                                                     </span>
                                                 )}
                                             </div>
                                             <OrderItems order={order} />
                                             {order.notes && (
-                                                <div className={`${T.inset} px-3 py-2 text-[12px] text-slate-600 italic`}>
-                                                    <FaInfoCircle className="inline text-slate-400 mr-1.5" size={10} />
-                                                    {order.notes}
+                                                <div className={`${T.inset} px-3 py-2 text-[12.5px] text-slate-600 flex items-start gap-1.5`}>
+                                                    <FaInfoCircle className="mt-[4px] text-slate-400 flex-shrink-0" size={11} />
+                                                    <span className="min-w-0 break-words">{order.notes}</span>
                                                 </div>
                                             )}
                                             {isMobile && <OrderActions order={order} full />}
@@ -838,10 +880,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                                         {!p.is_active && <span className="text-rose-500 ml-2 text-[11px] font-semibold">анульовано</span>}
                                                     </div>
                                                     <div className="text-[10.5px] text-slate-400">
-                                                        {PAYMENT_TYPES[p.payment_type] || p.payment_type}
-                                                        {' · '}{PAYMENT_PURPOSES[p.payment_purpose] || p.payment_purpose}
-                                                        {' · '}{new Date(p.payment_date).toLocaleDateString('uk-UA')}
-                                                        {p.notes && <span className="italic"> · {p.notes}</span>}
+                                                        <Dots items={[PAYMENT_TYPES[p.payment_type] || p.payment_type, PAYMENT_PURPOSES[p.payment_purpose] || p.payment_purpose, new Date(p.payment_date).toLocaleDateString('uk-UA'), p.notes]} />
                                                     </div>
                                                 </div>
                                                 <IconBtn
@@ -886,10 +925,10 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                         </Field>
 
                         {recvModal.order.installation_custom_id && (
-                            <div className={`${T.inset} px-3 py-2 text-[12px] text-slate-600 leading-relaxed`}>
-                                <FaHardHat className="inline text-indigo-500 mr-1.5" size={11} />
-                                Замовлення під об'єкт <b>«{recvModal.order.installation?.name}»</b> —
-                                прийняте одразу зарезервуємо під його потребу.
+                            <div className={`${T.inset} px-3 py-2 text-[12.5px] text-slate-600 leading-relaxed flex items-start gap-1.5`}>
+                                <FaHardHat className="mt-[4px] text-indigo-500 flex-shrink-0" size={12} />
+                                <span className="min-w-0">Замовлення під об'єкт <b>«{recvModal.order.installation?.name}»</b> —
+                                прийняте одразу зарезервуємо під його потребу.</span>
                             </div>
                         )}
 
@@ -909,9 +948,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <span className="text-[11px] text-slate-500 tabular-nums">
-                                                замовлено <b className="text-slate-800">{num(it.ordered)}</b>
-                                                {it.already > 0 && <> · вже прийнято <b className="text-slate-800">{num(it.already)}</b></>}
-                                                {' · '}лишилось <b className="text-emerald-700">{num(left)}</b>
+                                                <Dots items={[<>замовлено <b className="text-slate-800">{num(it.ordered)}</b></>, it.already > 0 && <>вже прийнято <b className="text-slate-800">{num(it.already)}</b></>, <>лишилось <b className="text-emerald-700">{num(left)}</b></>]} />
                                             </span>
                                             <input
                                                 type="number" min="0" max={left} step="any" inputMode="decimal"
@@ -923,7 +960,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                                                     items: m.items.map((x, i) => i === idx ? { ...x, now: e.target.value } : x),
                                                 }))}
                                             />
-                                            <span className="text-[10px] text-slate-400 w-8">{nom?.unit?.name || 'шт'}</span>
+                                            <span className="text-[12px] text-slate-400 w-8">{nom?.unit?.name || 'шт'}</span>
                                         </div>
                                     </div>
                                 );
@@ -933,20 +970,7 @@ export default function PurchasesPage({ externalSearch = '', externalActionTrigg
                 )}
             </Modal>
 
-            <PurchaseOrderModal
-                isOpen={poModal}
-                onClose={() => { setPoModal(false); setPoEdit(null); setPoFile(null); setPoPrefill(null); }}
-                onSuccess={() => { setPoModal(false); setPoEdit(null); setPoFile(null); setPoPrefill(null); loadData(); }}
-                initialMode={poMode}
-                editOrder={poEdit}
-                importFile={poFile}
-                prefillItems={poPrefill?.items || null}
-                prefillNote={poPrefill?.note || ''}
-                dictionaries={{ suppliers, installations, nomenclatures, categories, systemMemory }}
-                employee={employee}
-                showToast={toast}
-                onAddSupplier={quickAddSupplier}
-            />
+            {orderModal}
         </div>
     );
 }

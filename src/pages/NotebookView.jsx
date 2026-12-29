@@ -13,7 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     FaPlus, FaBell, FaUserFriends, FaLock, FaThumbtack, FaPen, FaTrash, FaTimes, FaCheck, FaSearch, FaStickyNote,
-} from 'react-icons/fa';
+} from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
@@ -128,7 +128,7 @@ export default function NotebookView() {
         <div className="space-y-3">
             <div className={`${T.card} p-3 space-y-2.5`}>
                 <div className="flex items-center gap-2">
-                    <h2 className="text-[14px] font-bold text-slate-900 inline-flex items-center gap-2">
+                    <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 inline-flex items-center gap-2">
                         <FaStickyNote size={12} className="text-amber-500" /> Нова нотатка
                     </h2>
                     <Tip text="Нотатки бачите лише ви. Можна показати вибраним людям — вони побачать нотатку з позначкою «від вас» і теж отримають нагадування. Нагадування бот надсилає в Telegram і в дзвіночок у вибраний час." />

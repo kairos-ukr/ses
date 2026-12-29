@@ -143,6 +143,18 @@ export const hasLeads = () => hasColumn('leads', 'next_action_at');
 export const hasLeadTaking = () => hasColumn('leads', 'taken_at');
 
 /**
+ * Журнал дзвінків по заявках.
+ * Вмикається після міграції db/2026-12_lead_contacts.sql.
+ */
+export const hasLeadEvents = () => hasColumn('lead_events', 'result');
+
+/**
+ * Рахунок постачальника «лише ціни» — без очікування поставки.
+ * Вмикається після міграції db/2026-12_invoice_prices.sql.
+ */
+export const hasPriceOnlyInvoices = () => hasColumn('purchase_orders', 'price_only');
+
+/**
  * Дзвіночок сповіщень у програмі.
  * Вмикається після міграції db/2026-10_app_notifications.sql.
  */
@@ -153,3 +165,27 @@ export const hasNotifications = () => hasColumn('app_notifications', 'read_at');
  * Вмикається після міграції db/2026-10_change_log.sql.
  */
 export const hasChangeLog = () => hasColumn('change_log', 'changes');
+
+/**
+ * Готовність об'єкта до виїзду (відповідь менеджера).
+ * Вмикається після міграції db/2026-12_visit_ready.sql.
+ */
+export const hasVisitReady = () => hasColumn('visit_ready', 'state');
+
+/**
+ * Область і тип об'єкта в заявці — переходять у картку клієнта.
+ * Вмикається після міграції db/2026-12_lead_details.sql.
+ */
+export const hasLeadDetails = () => hasColumn('leads', 'object_type');
+
+/**
+ * Свої добові й проживання для кожного відрядження.
+ * Вмикається після міграції db/2026-12_trip_costs.sql.
+ */
+export const hasTripCosts = () => hasColumn('trip_costs', 'reimbursed_at');
+
+/**
+ * Ставки працівників із датою, з якої діють («Працівники → Ставки»).
+ * Вмикається після міграції db/2026-12_employee_rates.sql.
+ */
+export const hasEmployeeRates = () => hasColumn('employee_rates', 'date_from');

@@ -6,7 +6,7 @@
 // =====================================================================
 
 import React from 'react';
-import { FaTag, FaUserFriends, FaHourglassHalf, FaPhoneSlash, FaEllipsisH } from 'react-icons/fa';
+import { FaTag, FaUserFriends, FaHourglassHalf, FaPhoneSlash, FaEllipsisH } from './ui/icons';
 import { T } from './ui';
 import { LOST_REASONS } from './domain/objects';
 
@@ -26,7 +26,7 @@ export default function LostReasonPicker({ reason, comment, onChange, error }) {
             <span className={`${T.label} block`}>
                 Чому угода не відбулась<span className="text-rose-500 ml-0.5">*</span>
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(145px,1fr))] gap-2">
                 {LOST_REASONS.map(r => {
                     const on = reason === r.key;
                     const Icon = ICONS[r.key] || FaEllipsisH;

@@ -22,6 +22,8 @@ export const TABLE_LABELS = {
     vehicle_expenses: 'Витрати на авто',
     payout_requests: 'Заявки за км',
     pay_periods: 'Оплачені дні',
+    employee_rates: 'Ставки працівників',
+    trip_costs: 'Відрядження',
 };
 
 // Звіт бригади: що зроблено й стан дня
@@ -58,12 +60,15 @@ const FIELDS = {
     },
     payout_requests: { employee_id: 'працівник', km: 'км', rate: 'ставка за км', amount: 'сума', status: 'стан' },
     pay_periods: { employee_id: 'працівник', period_from: 'з', period_to: 'по', work_days: 'днів', trip_days: 'днів відрядження', amount: 'сума' },
+    employee_rates: { employee_id: 'працівник', date_from: 'діє з', day_rate: 'ставка за день' },
+    trip_costs: { employee_id: 'працівник', installation_custom_id: 'обʼєкт', kind: 'вид', date_from: 'з', date_to: 'по', amount: 'сума', paid_by: 'хто платив', reimbursed_at: 'повернуто' },
 };
 
 const MONEY = ['total_cost', 'amount', 'sale_price', 'cost_price', 'day_rate', 'money_amount', 'parts_cost', 'labor_cost'];
-const DATES = ['start_date', 'end_date', 'paid_at', 'due_date', 'work_date', 'expense_date', 'period_from', 'period_to'];
+const DATES = ['start_date', 'end_date', 'paid_at', 'due_date', 'work_date', 'expense_date', 'period_from', 'period_to', 'date_from', 'date_to', 'reimbursed_at'];
 const EXPENSE_KIND = { fuel: 'пальне', service: 'ТО', repair: 'ремонт', other: 'інше' };
-const PAID_BY = { company_card: 'картка компанії', company_cash: 'готівка компанії', own: 'свої гроші' };
+const PAID_BY = { company_card: 'картка компанії', company_cash: 'готівка компанії', own: 'свої гроші', company: 'компанія' };
+const TRIP_KIND = { per_diem: 'добові', lodging: 'проживання' };
 const REQUEST_STATUS = { submitted: 'подано', paid: 'оплачено', rejected: 'відхилено' };
 
 const fmtNum = (v) => Number(v).toLocaleString('uk-UA', { maximumFractionDigits: 2 });
@@ -74,6 +79,7 @@ export const formatValue = (table, field, v, ctx = {}) => {
     if (field === 'status' && table === 'payout_requests') return REQUEST_STATUS[v] || v;
     if (field === 'status') return table === 'leads' ? getLeadStatus(v).label : getObjectStatus(v).label;
     if (field === 'kind' && table === 'vehicle_expenses') return EXPENSE_KIND[v] || v;
+    if (field === 'kind' && table === 'trip_costs') return TRIP_KIND[v] || v;
     if (field === 'paid_by') return PAID_BY[v] || v;
     if (field === 'employee_id') return ctx.empNameById?.(v) || `#${v}`;
     if (field === 'workflow_stage') return getStageGroupLabel(v);
@@ -89,7 +95,7 @@ export const formatValue = (table, field, v, ctx = {}) => {
     if (field === 'submitted_at') return new Date(v).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     if (field === 'crew' && Array.isArray(v)) return v.map(c => ctx.empName?.(c) || `#${c}`).join(', ') || '—';
     if (field === 'done_stages' && typeof v === 'object') {
-        return Object.entries(v).filter(([, s]) => s).map(([k, s]) => `${REPORT_STAGES[k] || k}${s === 'completed' ? ' ✓' : ' — в роботі'}`).join(', ') || '—';
+        return Object.entries(v).filter(([, s]) => s).map(([k, s]) => `${REPORT_STAGES[k] || k}${s === 'completed' ? ' — готово' : ' — в роботі'}`).join(', ') || '—';
     }
     if (field === 'day_status') return DAY_STATUS[v] || v;
     if (field === 'value' && typeof v === 'object') return v.rate != null ? String(v.rate) : v.amount != null ? String(v.amount) : v.time ? String(v.time) : JSON.stringify(v);
@@ -114,6 +120,8 @@ export const subjectOf = (e, ctx = {}) => {
         case 'vehicle_expenses': return `витрату на авто #${e.record_key}`;
         case 'payout_requests': return `заявку за км #${e.record_key}`;
         case 'pay_periods': return `оплачені дні #${e.record_key}`;
+        case 'employee_rates': return `ставку працівника #${e.record_key}`;
+        case 'trip_costs': return `витрати на відрядження #${e.record_key}`;
         default: return e.table_name;
     }
 };

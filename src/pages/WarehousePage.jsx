@@ -21,11 +21,12 @@ import {
     FaChevronDown, FaPlus, FaMinus, FaExchangeAlt, FaWarehouse, FaTimes,
     FaFileExcel, FaMapMarkerAlt, FaEdit, FaBox, FaHistory,
     FaClipboardList, FaBoxes, FaLayerGroup, FaSlidersH, FaLock,
-    FaCompressArrowsAlt, FaArchive, FaUndo, FaArrowDown,
-} from 'react-icons/fa';
+    FaCompressArrowsAlt, FaEllipsisH, FaArchive, FaUndo, FaArrowDown,
+} from '../ui/icons';
 import * as XLSX from 'xlsx';
 import { supabase } from '../supabaseClient';
-import { nomFullName } from '../domain/nomenclature';
+import { nomFullName, unitShort } from '../domain/nomenclature';
+import { phaseInfo, tripLabel } from '../domain/supply';
 import { useAuth } from '../AuthProvider';
 import { NomenclatureModal } from './NomenclatureModal';
 import ItemMovementHistoryModal from './ItemMovementHistoryModal';
@@ -35,7 +36,7 @@ import ItemReserves, { reserveTarget } from './warehouse/ItemReserves';
 import { printInventorySheet } from '../utils/inventorySheetPdf';
 import { hasStockRules } from '../utils/features';
 import { restoreNomenclature } from '../utils/nomenclatureOps';
-import {
+import { Dots,
     T, Btn, IconBtn, Chip, Card, Field, Segmented, EmptyState,
     Skeleton, Pagination, Modal, Metric, useToast, useConfirm,
     humanError, num, useIsMobile, useAutoFocus,
@@ -84,7 +85,39 @@ const safeSheetName = (name, used) => {
 
 const ITEMS_PER_PAGE = 25;
 
-export default function WarehousePage({ externalSearch = '', externalActionTrigger = 0, initialStockMode = null }) {
+/** Кому потрібен товар: черга об'єктів з domain/supply — той самий розрахунок, що в «Об'єктах» і «Що докупити» */
+const Wanted = ({ entry, supply }) => {
+    const [all, setAll] = useState(false);
+    if (!entry) return null;
+    const list = all ? entry.objects : entry.objects.slice(0, 5);
+    return (
+        <div className={`${T.cardFlat} overflow-hidden`}>
+            <div className="px-3 py-2 border-b border-slate-200/80 bg-slate-50 text-[12.5px] font-bold text-slate-800">Кому потрібно · {entry.objects.length}</div>
+            <ul className="divide-y divide-slate-200/70">
+                {list.map(o => (
+                    <li key={`${o.id}:${o.source}`} className="px-3 py-2 flex items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                            <a href={`#/provisioning?obj=${o.id}`} className="text-[13px] font-semibold text-slate-900 hover:text-indigo-700 hover:underline break-words">{o.name}</a>
+                            <div className="text-[12px] text-slate-500 break-words"><Dots items={[`СЕС-${o.id}`, o.phase === 'trip' ? `їдуть ${tripLabel(o.visit.date, supply.today)}` : phaseInfo(o.phase).label.toLowerCase(), o.source === 'offer' && 'з КП']} /></div>
+                        </div>
+                        <div className="text-right flex-shrink-0 text-[12.5px]">
+                            <b className="text-[13.5px] tabular-nums text-slate-900">{num(o.left + o.reserved)} {entry.unit}</b>
+                            {o.buy > 0 && <div className="text-rose-700">не вистачає {num(o.buy)}</div>}
+                            {o.reserved > 0 && <div className="text-indigo-700">відкладено {num(o.reserved)}</div>}
+                        </div>
+                    </li>
+                ))}
+            </ul>
+            {entry.objects.length > 5 && (
+                <button type="button" onClick={() => setAll(v => !v)} className="w-full h-10 border-t border-slate-200/80 text-[12.5px] font-semibold text-indigo-700 hover:bg-slate-50">
+                    {all ? 'Згорнути' : `Ще ${entry.objects.length - 5}`}
+                </button>
+            )}
+        </div>
+    );
+};
+
+export default function WarehousePage({ externalSearch = '', externalActionTrigger = 0, initialStockMode = null, supply = null }) {
     const { employee, loading: authLoading, can } = useAuth();
     // Доступи → «Склад»: прихід, списання, переміщення, картка товару
     const canStock = can('stock', 'edit');
@@ -108,6 +141,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
     // Посилання ?stock=… (напр. з повідомлення бота «нижче мінімуму»)
     useEffect(() => { if (initialStockMode) setStockMode(initialStockMode); }, [initialStockMode]);
     const [rootCategoryFilter, setRootCategoryFilter] = useState('');
+    const [toolsOpen, setToolsOpen] = useState(false);       // «Ще»: рідкісні дії
     const [filtersOpen, setFiltersOpen] = useState(false);   // на телефоні фільтри згорнуті
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -312,6 +346,10 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
         setStockMode(value === 'all' ? 'all' : 'instock');
     };
 
+    /** Скільки ще треба об'єктам (не видано): відкладене й невідкладене разом */
+    const wantedOf = (id) => (supply?.items.get(id)?.objects || []).filter(o => o.source === 'spec').reduce((s, o) => s + o.left + o.reserved, 0);
+    const wantedBlock = (item) => <Wanted entry={supply?.items.get(item.id)} supply={supply} />;
+
     const activeFilterCount = (isScoped ? 1 : 0) + (rootCategoryFilter ? 1 : 0) + (stockMode !== 'all' ? 1 : 0);
 
     /* ---------------- ЕКСПОРТ ---------------- */
@@ -500,7 +538,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
 
     /* ---------------- ЧАСТИНИ ІНТЕРФЕЙСУ ---------------- */
 
-    const unitOf = (item) => item.unit?.name || 'шт';
+    const unitOf = (item) => unitShort(item.unit?.name);
 
     /** Розклад по складах у рядку таблиці — компактні бейджі */
     const SpreadBadges = ({ item, max = 3 }) => {
@@ -513,18 +551,18 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                     <span
                         key={wh.id}
                         title={`${wh.name}: фізично ${num(bal.onHand)}, резерв ${num(bal.reserved)}`}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[12px] font-bold whitespace-nowrap
                             ${isScoped && wh.id === scopedId
                                 ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                                 : 'bg-slate-50 border-slate-200 text-slate-600'}`}
                     >
                         {wh.name}
                         <b className="tabular-nums text-slate-900">{num(bal.onHand)}</b>
-                        {bal.reserved > 0 && <span className="text-amber-600 tabular-nums">·{num(bal.reserved)}</span>}
+                        {bal.reserved > 0 && <span className="text-amber-700 font-semibold tabular-nums">резерв {num(bal.reserved)}</span>}
                     </span>
                 ))}
                 {list.length > max && (
-                    <span className="text-[10px] font-bold text-slate-400">+{list.length - max}</span>
+                    <span className="text-[12px] font-bold text-slate-400">+{list.length - max}</span>
                 )}
             </span>
         );
@@ -563,8 +601,8 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                                 <span className="text-[12.5px] font-bold text-slate-800">{wh.name}</span>
                                 {isScoped && wh.id === scopedId && <Chip tone="accent">обраний</Chip>}
                                 <div className="ml-auto flex items-center gap-3">
-                                    <Metric label="Фізично" value={num(bal.onHand)} />
-                                    <Metric label="Резерв" value={num(bal.reserved)} tone={bal.reserved > 0 ? 'warn' : 'neutral'} />
+                                    <Metric label="Лежить" value={num(bal.onHand)} />
+                                    <Metric label="У резерві" value={num(bal.reserved)} tone={bal.reserved > 0 ? 'warn' : 'neutral'} />
                                     <Metric label="Вільно" value={num(bal.available)} tone={bal.available > 0 ? 'ok' : 'danger'} />
                                 </div>
                             </div>
@@ -574,7 +612,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                             </div>
 
                             {item.isLot && (
-                                <div className="mt-2.5 pt-2.5 border-t border-slate-100">
+                                <div className="mt-2.5 pt-2.5 border-t border-slate-200/80">
                                     <LotsPanel
                                         item={item}
                                         warehouseId={wh.id}
@@ -633,7 +671,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                     )}
 
                     <Btn
-                        variant={filtersOpen || activeFilterCount > 1 ? 'primary' : 'outline'}
+                        variant={filtersOpen || activeFilterCount > 1 ? 'on' : 'outline'}
                         icon={FaSlidersH}
                         onClick={() => setFiltersOpen(v => !v)}
                         className="md:hidden flex-none"
@@ -641,36 +679,24 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                         {activeFilterCount > 1 ? activeFilterCount - 1 : ''}
                     </Btn>
 
-                    {/* Дії. На вузькому десктопі згортаються в іконки, щоб не тиснути фільтри */}
-                    <div className="hidden md:flex items-center gap-1.5 ml-auto flex-none">
-                        {rulesReady && (
-                            <>
-                                <Btn variant="outline" icon={FaCompressArrowsAlt} onClick={() => setDupOpen(true)}
-                                    title="Знайти й обʼєднати дублікати позицій">
-                                    <span className="hidden xl:inline">Дублікати</span>
-                                </Btn>
-                                <Btn variant={archiveMode ? 'primary' : 'outline'} icon={FaArchive}
-                                    onClick={() => setArchiveMode(v => !v)}
-                                    title={archiveMode ? 'Повернутись до довідника' : 'Прибрані й обʼєднані позиції'}>
-                                    <span className="hidden xl:inline">Архів</span>
-                                </Btn>
-                            </>
-                        )}
-                        <Btn variant="outline" icon={FaWarehouse} onClick={() => setWhModal(true)}>
-                            <span className="hidden xl:inline">Склади</span>
-                        </Btn>
-                        <Btn variant="softOk" icon={FaFileExcel} onClick={exportBalances}>
-                            <span className="hidden xl:inline">Excel</span>
-                        </Btn>
-                        <Btn variant="softWarn" icon={FaClipboardList} onClick={exportInventory} disabled={pdfBusy}>
-                            <span className="hidden lg:inline">{pdfBusy ? 'Готуємо…' : 'Інвентаризація'}</span>
-                        </Btn>
-                    </div>
+                    {/* Рідкісні дії — в окремому рядку під «Ще»: фільтри лишаються на місці й нічого не обрізається */}
+                    <Btn variant={toolsOpen ? 'on' : 'outline'} icon={FaEllipsisH} aria-expanded={toolsOpen}
+                        onClick={() => setToolsOpen(v => !v)} className="hidden md:inline-flex ml-auto flex-none">Ще</Btn>
                 </div>
+
+                {toolsOpen && (
+                    <div className="hidden md:flex flex-wrap items-center gap-1.5 mt-2.5 pt-2.5 border-t border-slate-200/80">
+                        <Btn icon={FaClipboardList} onClick={exportInventory} disabled={pdfBusy}>{pdfBusy ? 'Готуємо…' : 'Відомість для перерахунку'}</Btn>
+                        <Btn icon={FaFileExcel} onClick={exportBalances}>Залишки в Excel</Btn>
+                        <Btn icon={FaWarehouse} onClick={() => setWhModal(true)}>Склади</Btn>
+                        {rulesReady && <Btn icon={FaCompressArrowsAlt} onClick={() => setDupOpen(true)}>Дублікати</Btn>}
+                        {rulesReady && <Btn variant={archiveMode ? 'on' : 'outline'} icon={FaArchive} onClick={() => setArchiveMode(v => !v)}>Архів позицій</Btn>}
+                    </div>
+                )}
 
                 {/* Телефон: розгорнуті фільтри */}
                 {filtersOpen && (
-                    <div className="md:hidden mt-2.5 pt-2.5 border-t border-slate-100 space-y-2.5">
+                    <div className="md:hidden mt-2.5 pt-2.5 border-t border-slate-200/80 space-y-2.5">
                         <select
                             value={rootCategoryFilter}
                             onChange={e => setRootCategoryFilter(e.target.value)}
@@ -696,7 +722,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                             {rulesReady && (
                                 <>
                                     <Btn variant="outline" icon={FaCompressArrowsAlt} onClick={() => setDupOpen(true)}>Дублікати</Btn>
-                                    <Btn variant={archiveMode ? 'primary' : 'outline'} icon={FaArchive}
+                                    <Btn variant={archiveMode ? 'on' : 'outline'} icon={FaArchive}
                                         onClick={() => setArchiveMode(v => !v)}>
                                         Архів
                                     </Btn>
@@ -707,7 +733,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                 )}
 
                 {archiveMode && (
-                    <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-2">
+                    <div className="mt-2 pt-2 border-t border-slate-200/80 flex items-center gap-2">
                         <FaArchive className="text-slate-500 flex-shrink-0" size={11} />
                         <span className="text-[12px] font-bold text-slate-800">Архів позицій</span>
                         <span className="text-[11px] text-slate-400 truncate hidden sm:inline">
@@ -723,7 +749,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                 )}
 
                 {isScoped && (
-                    <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-2">
+                    <div className="mt-2 pt-2 border-t border-slate-200/80 flex items-center gap-2">
                         <FaMapMarkerAlt className="text-indigo-500 flex-shrink-0" size={11} />
                         <span className="text-[12px] font-bold text-slate-800 truncate">{scopedWh?.name}</span>
                         {scopedWh?.address && <span className="text-[11px] text-slate-400 truncate hidden sm:inline">{scopedWh.address}</span>}
@@ -760,7 +786,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                     </EmptyState>
                 ) : archiveMode ? (
                     /* ---------- АРХІВ: і на телефоні, і на ПК — простий список ---------- */
-                    <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70">
                         {paged.map(item => {
                             const t = totalsOf(item.id);
                             // Історія обʼєднаної позиції вже переїхала — показуємо її там, де вона тепер
@@ -815,15 +841,15 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                                 <button
                                     key={item.id}
                                     onClick={() => setSheetItem(item)}
-                                    className="w-full text-left px-3 py-2.5 border-b border-slate-100 sm:odd:border-r active:bg-slate-50 transition-colors"
+                                    className="w-full text-left px-3 py-2.5 border-b border-slate-200/80 sm:odd:border-r active:bg-slate-50 transition-colors"
                                 >
                                     <div className="flex items-start gap-2 mb-1.5">
-                                        <span className="text-[13px] font-bold text-slate-900 leading-snug flex-1">
+                                        <span className="min-w-0 text-[13.5px] font-semibold text-slate-900 leading-snug flex-1 break-words">
                                             {item.fullName}
                                         </span>
                                         <span className="text-[15px] font-black tabular-nums text-slate-900 flex-shrink-0">
                                             {num(b.onHand)}
-                                            <span className="text-[9px] font-bold text-slate-400 ml-0.5">{unitOf(item)}</span>
+                                            <span className="text-[12px] font-bold text-slate-400 ml-0.5">{unitOf(item)}</span>
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -833,11 +859,13 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                                         {item.isLot && <Chip tone="info" icon={FaLayerGroup}>{item.lot_unit_name || 'бухти'}</Chip>}
                                         {b.reserved > 0 && <Chip tone="warn" icon={FaLock}>резерв {num(b.reserved)}</Chip>}
                                         <Chip tone={b.available > 0 ? 'ok' : 'danger'}>вільно {num(b.available)}</Chip>
+                                        {wantedOf(item.id) > 0 && <Chip tone={wantedOf(item.id) > totalsOf(item.id).onHand ? 'danger' : 'neutral'}>треба об'єктам {num(wantedOf(item.id))}</Chip>}
                                         {!isScoped && <SpreadBadges item={item} max={2} />}
                                     </div>
                                     {b.reserved > 0 && reserveLine(item) && (
-                                        <div className="mt-1.5 text-[12px] leading-snug text-amber-800 break-words">
-                                            <FaLock size={9} className="inline mr-1 -mt-0.5" />за: {reserveLine(item)}
+                                        <div className="mt-1.5 text-[12px] leading-snug text-amber-800 flex items-start gap-1.5">
+                                            <FaLock size={10} className="mt-[3px] flex-shrink-0" />
+                                            <span className="min-w-0"><Dots items={reserveLine(item).split(' · ')} /></span>
                                         </div>
                                     )}
                                 </button>
@@ -850,17 +878,18 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                         <table className="w-full border-collapse min-w-[880px]">
                             <thead className="sticky top-0 z-10">
                                 <tr className="border-b border-slate-200">
-                                    <th className={`${T.th} text-left`}>Товар</th>
-                                    <th className={`${T.th} text-left w-[26%]`}>
-                                        {isScoped ? `На складі «${scopedWh?.name}»` : 'Розклад по складах'}
+                                    <th className={`${T.th} !normal-case text-left`}>Товар</th>
+                                    <th className={`${T.th} !normal-case text-left w-[20%]`}>
+                                        {isScoped ? `На складі «${scopedWh?.name}»` : 'Де лежить'}
                                     </th>
-                                    <th className={`${T.th} text-right w-20`}>Фізично</th>
-                                    <th className={`${T.th} text-right w-20`}>Резерв</th>
-                                    <th className={`${T.th} text-right w-20`}>Вільно</th>
-                                    <th className={`${T.th} text-right w-24`}></th>
+                                    <th className={`${T.th} !normal-case text-right w-[76px]`}>Лежить</th>
+                                    <th className={`${T.th} !normal-case text-right w-[88px]`}>У резерві</th>
+                                    <th className={`${T.th} !normal-case text-right w-[76px]`}>Вільно</th>
+                                    <th className={`${T.th} !normal-case text-right w-[120px]`}>Треба об'єктам</th>
+                                    <th className={`${T.th} text-right w-[96px]`}></th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-200/70">
                                 {paged.map(item => {
                                     const b = shownBalance(item.id);
                                     const t = totalsOf(item.id);
@@ -878,7 +907,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                                                             {item.fullName}
                                                         </span>
                                                     </button>
-                                                    <span className="inline-flex items-center gap-1.5 ml-2 align-middle">
+                                                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 empty:hidden">
                                                         {item.sku && <span className={T.mono}>{item.sku}</span>}
                                                         {item.isLot && <Chip tone="info" icon={FaLayerGroup}>{item.lot_unit_name || 'бухти'}</Chip>}
                                                         {rulesReady && isBelowMin(item) && (
@@ -891,9 +920,9 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
 
                                                 <td className={`${T.td} text-right`}>
                                                     <span className={T.num}>{num(b.onHand)}</span>
-                                                    <span className="text-[9px] text-slate-400 ml-0.5">{unitOf(item)}</span>
+                                                    <span className="text-[12px] text-slate-400 ml-0.5">{unitOf(item)}</span>
                                                     {isScoped && t.onHand !== b.onHand && (
-                                                        <div className="text-[9.5px] text-slate-400 tabular-nums">усього {num(t.onHand)}</div>
+                                                        <div className="text-[11px] text-slate-500 tabular-nums">усього {num(t.onHand)}</div>
                                                     )}
                                                 </td>
 
@@ -911,6 +940,15 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                                                     <span className={`font-black tabular-nums ${b.available > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
                                                         {num(b.available)}
                                                     </span>
+                                                </td>
+
+                                                <td className={`${T.td} text-right`}>
+                                                    {wantedOf(item.id) > 0 ? (
+                                                        <button type="button" onClick={() => setExpandedId(open ? null : item.id)} title="Кому потрібно"
+                                                            className={`font-bold tabular-nums hover:underline underline-offset-2 ${wantedOf(item.id) > t.onHand ? 'text-rose-700' : 'text-slate-900'}`}>
+                                                            {num(wantedOf(item.id))}
+                                                        </button>
+                                                    ) : <span className="text-slate-300">—</span>}
                                                 </td>
 
                                                 <td className={`${T.td} text-right whitespace-nowrap`}>
@@ -940,10 +978,10 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
 
                                             {open && (
                                                 <tr>
-                                                    <td colSpan={6} className="p-0 bg-slate-50 border-b border-slate-200">
+                                                    <td colSpan={7} className="p-0 bg-slate-50 border-b border-slate-200">
                                                         <div className="p-2.5 grid gap-2.5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start">
                                                             <ItemDetails item={item} />
-                                                            {reservesOf(item)}
+                                                            <div className="space-y-2.5">{reservesOf(item)}{wantedBlock(item)}</div>
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -988,6 +1026,7 @@ export default function WarehousePage({ externalSearch = '', externalActionTrigg
                     <div className="space-y-2.5">
                         <ItemDetails item={sheetItem} />
                         {reservesOf(sheetItem)}
+                        {wantedBlock(sheetItem)}
                     </div>
                 )}
             </Modal>

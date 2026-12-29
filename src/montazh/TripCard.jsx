@@ -11,10 +11,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaRoute, FaShuttleVan, FaCar, FaGasPump } from 'react-icons/fa';
+import { FaCheck, FaRoute, FaShuttleVan, FaCar, FaGasPump } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
-import { useToast, humanError } from '../ui';
+import { Dots, useToast, humanError } from '../ui';
 import { useFresh, isoDay, loadObjects, objectTitle, placeOf } from './data';
 import { Card, Label, Pill, Big, Check } from './kit';
 import VehicleDayCard from './VehicleDayCard';
@@ -108,9 +108,7 @@ export default function TripCard({ who, people, canWrite, date }) {
                 </Label>
                 <div className="text-[17px] font-bold leading-snug break-words">{trip.title || transport}</div>
                 <div className="text-[14px] text-slate-600 mt-0.5 break-words">
-                    {trip.title && <>{transport} · </>}
-                    {isDriver ? 'ви водій' : `водій ${trip.driver_custom_id ? nameOf(trip.driver_custom_id) : 'не призначений'}`}
-                    {others.length > 0 && <> · з вами: {others.map(nameOf).join(', ')}</>}
+                    <Dots items={[trip.title && transport, isDriver ? 'ви водій' : `водій ${trip.driver_custom_id ? nameOf(trip.driver_custom_id) : 'не призначений'}`, others.length > 0 && `з вами: ${others.map(nameOf).join(', ')}`]} />
                 </div>
                 {trip.notes && <p className="text-[14.5px] text-slate-800 mt-1.5 break-words">{trip.notes}</p>}
 
@@ -119,12 +117,12 @@ export default function TripCard({ who, people, canWrite, date }) {
                         {stops.map((s, i) => {
                             const o = s.installation_custom_id ? objects.get(s.installation_custom_id) : null;
                             return (
-                                <li key={s.id} className={`flex items-start gap-3 py-2.5 ${i ? 'border-t border-slate-100' : ''}`}>
+                                <li key={s.id} className={`flex items-start gap-3 py-2.5 ${i ? 'border-t border-slate-200/80' : ''}`}>
                                     {isDriver && canWrite && onDay ? (
                                         <Check on={!!s.done_at} label={s.done_at ? 'Повернути зупинку' : 'Зупинку виконано'} onClick={() => toggle(trip, s)} />
                                     ) : (
-                                        <span className={`w-6 h-6 mt-0.5 rounded-lg flex items-center justify-center text-[12px] font-bold flex-shrink-0 ${s.done_at ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}>
-                                            {s.done_at ? '✓' : i + 1}
+                                        <span className={`w-6 h-6 mt-0.5 rounded-lg flex items-center justify-center text-[12px] font-bold flex-shrink-0 ${s.done_at ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                                            {s.done_at ? <FaCheck size={11} /> : i + 1}
                                         </span>
                                     )}
                                     <div className="min-w-0 flex-1">
@@ -132,7 +130,7 @@ export default function TripCard({ who, people, canWrite, date }) {
                                             {o ? objectTitle(o) : s.place}
                                         </div>
                                         <div className="text-[13px] text-slate-500 break-words">
-                                            {[PURPOSE[s.purpose] || s.purpose, s.note].filter(Boolean).join(' · ')}
+                                            <Dots items={[PURPOSE[s.purpose] || s.purpose, s.note]} />
                                         </div>
                                     </div>
                                 </li>

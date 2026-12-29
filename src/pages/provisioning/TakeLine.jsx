@@ -8,7 +8,7 @@
 // =====================================================================
 
 import React, { useState } from 'react';
-import { FaToolbox, FaChevronDown } from 'react-icons/fa';
+import { FaToolbox, FaChevronDown } from '../../ui/icons';
 import { splitTake, takeSummary, takeLine } from '../../domain/takeList';
 
 export default function TakeLine({ rows, className = '' }) {

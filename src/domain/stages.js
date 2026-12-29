@@ -2,13 +2,14 @@
 //  K-CORE · Етапи об'єкта і їхні статуси — ОДИН список на всю програму
 //
 //  Раніше ті самі етапи були описані окремо в «Моїх етапах»
-//  (MyWorkflowDashboard), у вкладці «Етапи та задачі» (PWT), у
+//  (MyWorkflowDashboard), у вкладці «Етапи та задачі» (pages/stages), у
 //  «Партнерстві» та в «Об'єктах», і кожна копія по-своєму вирішувала,
 //  що таке «виконано». Через це той самий етап міг бути «done» в одному
 //  місці й «completed» в іншому, а лічильники розходились.
 //
 //  Тепер:
-//   • макроетапи (Заміри → … → Запуск) і підетапи описані тут;
+//   • макроетапи (Заміри → Проект → КП → Комплектація → Закупівля →
+//     Монтаж → Запуск → Документи) і підетапи описані тут;
 //   • у кожного підетапу один набір статусів, і в кожного статусу
 //     явна ознака done — саме вона рахує «виконано» всюди;
 //   • старі написання («done» замість «completed», «виконано» тощо)
@@ -22,21 +23,26 @@
 
 import {
     FaMapMarkerAlt, FaDraftingCompass, FaFileInvoiceDollar, FaTruckLoading,
-    FaBoxOpen, FaSolarPanel, FaBroadcastTower, FaFileSignature,
-} from 'react-icons/fa';
+    FaBoxOpen, FaSolarPanel, FaBroadcastTower, FaFileSignature, FaFolderOpen,
+} from '../ui/icons';
 
 /* ---------------------------------------------------------------------
  *  МАКРОЕТАПИ — порядок має значення
  * ------------------------------------------------------------------- */
 
+/* Порядок — за процесом компанії (власник 24.12.2026): клієнт погодив КП → пишемо, що
+ * треба з матеріалів («Комплектація») → докуповуємо, чого бракує («Закупівля») → монтаж.
+ * ask — питання, на яке етап дає відповідь; видно в «Етапах», поки відповіді немає. */
 export const STAGE_GROUPS = [
-    { key: 'tech_review', label: 'Заміри', icon: FaMapMarkerAlt, tone: 'info' },
-    { key: 'project', label: 'Проект', icon: FaDraftingCompass, tone: 'accent' },
-    { key: 'proposal', label: 'КП', icon: FaFileInvoiceDollar, tone: 'warn' },
-    { key: 'equipment', label: 'Обладнання', icon: FaTruckLoading, tone: 'neutral' },
-    { key: 'complectation', label: 'Комплектація', icon: FaBoxOpen, tone: 'info' },
-    { key: 'installation', label: 'Монтаж', icon: FaSolarPanel, tone: 'accent' },
-    { key: 'monitoring_setup', label: 'Запуск', icon: FaBroadcastTower, tone: 'ok' },
+    { key: 'tech_review', label: 'Заміри', ask: 'Що там на місці?', icon: FaMapMarkerAlt, tone: 'info' },
+    { key: 'project', label: 'Проект', ask: 'Як стоятимуть панелі?', icon: FaDraftingCompass, tone: 'accent' },
+    { key: 'proposal', label: 'КП', ask: 'Чи згоден клієнт?', icon: FaFileInvoiceDollar, tone: 'warn' },
+    { key: 'complectation', label: 'Комплектація', ask: 'Що треба з матеріалів?', icon: FaBoxOpen, tone: 'info' },
+    { key: 'equipment', label: 'Закупівля', ask: 'Чи все є?', icon: FaTruckLoading, tone: 'neutral' },
+    { key: 'installation', label: 'Монтаж', ask: 'Що вже змонтовано?', icon: FaSolarPanel, tone: 'accent' },
+    { key: 'monitoring_setup', label: 'Запуск', ask: 'Чи працює станція?', icon: FaBroadcastTower, tone: 'ok' },
+    // Власник 24.12.2026: документи для клієнта — останній крок. Перелік етапів є й у базі: db/2026-12_stage_documents.sql
+    { key: 'documents', label: 'Документи', ask: 'Чи все передали клієнту?', icon: FaFolderOpen, tone: 'info' },
 ];
 
 // «Мережу» прибрали з робочого процесу, але в частини старих об'єктів
@@ -62,6 +68,9 @@ export const normalizeGroupKey = (key) => GROUP_ALIASES[key] || key;
 
 /** Макроетап за ключем (з урахуванням старих назв) або null. */
 export const getStageGroup = (key) => ALL_GROUPS.find(g => g.key === normalizeGroupKey(key)) || null;
+
+/** Перший етап після згоди клієнта: звідси рахуємо борг і питаємо вартість */
+export const FIRST_AGREED_STAGE = 'complectation';
 
 export const getStageGroupLabel = (key) => getStageGroup(key)?.label || key || 'Не визначено';
 
@@ -143,21 +152,23 @@ function words(target) { return Object.fromEntries(DONE_WORDS.map(w => [w, targe
 /* ---------------------------------------------------------------------
  *  ПІДЕТАПИ (задачі всередині макроетапу)
  *  autoDone — який статус ставити, коли до етапу завантажили файл.
+ *  optional — крок не обов'язковий: без нього етап теж вважається пройденим.
  * ------------------------------------------------------------------- */
 
 export const TASKS = [
     { key: 'tech_review', group: 'tech_review', title: 'Проведення замірів', short: 'Заміри', kind: 'tech_review', autoDone: 'completed' },
 
     { key: 'project_design', group: 'project', title: 'Розробка 3D візуалізації', short: '3D візуалізація', kind: 'project', autoDone: 'created' },
-    { key: 'project_approval', group: 'project', title: 'Вибір та затвердження варіанту', short: 'Затвердження дизайну', kind: 'selector' },
-    { key: 'tech_project', group: 'project', title: 'Технічне креслення', short: 'Технічний проект', kind: 'withWaiting', autoDone: 'done', uploads: true },
+    { key: 'project_approval', group: 'project', title: 'Вибір та затвердження варіанту', short: 'Затвердження дизайну', kind: 'selector', optional: true },
 
     { key: 'commercial_proposal', group: 'proposal', title: 'Комерційна пропозиція', short: 'КП', kind: 'proposal', autoDone: 'created', uploads: true },
 
-    { key: 'equipment', group: 'equipment', title: 'Закупівля обладнання', short: 'Закупівля', kind: 'equipment' },
+    // Креслення роблять уже після згоди клієнта, разом зі специфікацією: так було на 24 з 26 об'єктів
+    { key: 'tech_project', group: 'complectation', title: 'Технічне креслення', short: 'Креслення', kind: 'withWaiting', autoDone: 'done', uploads: true },
+    { key: 'complectation', group: 'complectation', title: 'Специфікація матеріалів', short: 'Матеріали', kind: 'simple', autoDone: 'done', uploads: true },
+    { key: 'comp_protection', group: 'complectation', title: 'Специфікація ел. захисту', short: 'Ел. захист', kind: 'simple', autoDone: 'done', uploads: true },
 
-    { key: 'complectation', group: 'complectation', title: 'Комплектація матеріалів', short: 'Матеріали', kind: 'simple', autoDone: 'done', uploads: true },
-    { key: 'comp_protection', group: 'complectation', title: 'Комплектація ел. захисту', short: 'Ел. захист', kind: 'simple', autoDone: 'done', uploads: true },
+    { key: 'equipment', group: 'equipment', title: 'Закупівля', short: 'Закупівля', kind: 'equipment' },
 
     { key: 'inst_structure', group: 'installation', title: 'Монтаж конструкції', short: 'Конструкція', kind: 'installation' },
     { key: 'inst_panels', group: 'installation', title: 'Встановлення панелей', short: 'Панелі', kind: 'installation' },
@@ -165,6 +176,8 @@ export const TASKS = [
     { key: 'inst_inverter', group: 'installation', title: 'Підключення інвертора', short: 'Інвертор', kind: 'installation' },
 
     { key: 'monitoring_setup', group: 'monitoring_setup', title: 'Запуск станції', short: 'Запуск', kind: 'withWaiting' },
+
+    { key: 'documents', group: 'documents', title: 'Документи для клієнта', short: 'Документи', kind: 'withWaiting', autoDone: 'done', uploads: true },
 
     // Старі підетапи: у робочому процесі їх уже немає, але записи в базі є
     { key: 'grid_connection', group: 'grid_connection', title: 'Заведення потужності', short: 'Мережа', kind: 'withWaiting', legacy: true },
@@ -228,3 +241,67 @@ export const taskDefaultStatus = (taskKey) => {
 
 /** Чи виконаний підетап — ОДНЕ правило для всієї програми. */
 export const isTaskDone = (taskKey, status) => taskStatusMeta(taskKey, status).done;
+
+/* ---------------------------------------------------------------------
+ *  КРОК ОДНИМ НАТИСКОМ
+ *  Головна кнопка каже, що сталося («Клієнт погодив»), а не який
+ *  статус обрати. Решта станів — поруч, меншими кнопками.
+ * ------------------------------------------------------------------- */
+
+const MAIN_ACTION = {
+    tech_review: { completed: 'Заміри зроблено' },
+    project_design: { created: 'Візуалізація готова' },
+    tech_project: { done: 'Креслення готове' },
+    commercial_proposal: { created: 'КП готова', approved: 'Клієнт погодив' },
+    complectation: { done: 'Специфікація готова' },
+    comp_protection: { done: 'Специфікація захисту готова' },
+    equipment: { arrived: 'Усе є' },
+    inst_structure: { completed: 'Змонтовано' },
+    inst_panels: { completed: 'Встановлено' },
+    inst_cabling: { completed: 'Прокладено' },
+    inst_inverter: { completed: 'Підключено' },
+    monitoring_setup: { done: 'Станція працює' },
+    documents: { done: 'Документи передано' },
+};
+
+/** Чи крок закрито остаточно: «КП зроблено» — ще ні, чекаємо згоди клієнта */
+export const isTaskClosed = (taskKey, status) => isTaskDone(taskKey, status)
+    && !(taskKey === 'commercial_proposal' && normalizeTaskStatus(taskKey, status) === 'created');
+
+/** { main: { status, label } | null, also: [{ status, label }] } — що можна зробити з кроком зараз */
+export const stepActions = (taskKey, status) => {
+    const now = normalizeTaskStatus(taskKey, status);
+    const options = taskStatusOptions(taskKey);
+    let main = null;
+    if (!isTaskClosed(taskKey, now)) {
+        const labels = MAIN_ACTION[taskKey] || {};
+        const key = Object.keys(labels).find(k => k !== now && options.some(o => o.key === k)) || options.find(o => o.done)?.key;
+        main = { status: key, label: labels[key] || options.find(o => o.key === key).label };
+    }
+    const idle = options[0].tone === 'neutral' ? options[0].key : null;     // «Не почато» пропонуємо лише щоб повернути крок назад
+    const also = options.filter(o => o.key !== now && o.key !== main?.status && (o.key !== idle || isTaskDone(taskKey, now)))
+        .map(o => ({ status: o.key, label: o.label }));
+    return { main, also };
+};
+
+/** Обов'язкові кроки етапу */
+export const requiredTasksOf = (groupKey) => tasksOfGroup(groupKey).filter(t => !t.optional);
+
+/** Скільки обов'язкових кроків етапу закрито. statusOf(taskKey) → статус */
+export const groupProgress = (groupKey, statusOf) => {
+    const list = requiredTasksOf(groupKey);
+    const left = list.filter(t => !isTaskClosed(t.key, statusOf(t.key)));
+    return { total: list.length, done: list.length - left.length, left };
+};
+
+/**
+ * Куди об'єкт перейде сам, коли крок taskKey стане status: наступний етап,
+ * якщо це останній незакритий крок поточного етапу. Інакше null.
+ */
+export const stageAfter = (currentStage, taskKey, status, statusOf) => {
+    const group = normalizeGroupKey(currentStage);
+    if (TASK_BY_KEY[taskKey]?.group !== group || !isTaskClosed(taskKey, status)) return null;
+    if (TASK_BY_KEY[taskKey].optional) return null;
+    if (groupProgress(group, k => (k === taskKey ? status : statusOf(k))).left.length) return null;
+    return STAGE_GROUPS[STAGE_GROUPS.findIndex(g => g.key === group) + 1]?.key || null;
+};

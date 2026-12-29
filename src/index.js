@@ -4,6 +4,10 @@ import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { registerWorker } from './utils/push';
+import { watchActivity } from './utils/appUpdate';
+
+// До запуску програми: стежимо, чи щось зберігається або заповнюється (для оновлення у фоні)
+watchActivity();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

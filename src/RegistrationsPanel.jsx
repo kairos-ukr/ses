@@ -8,10 +8,10 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaCheck, FaUserClock, FaUserTie, FaUndo } from 'react-icons/fa';
+import { FaCheck, FaUserClock, FaUserTie, FaUndo } from './ui/icons';
 
 import { useAuth } from './AuthProvider';
-import { T, Btn, Chip, Field, Segmented, Picker, Skeleton, Tip, useToast, useConfirm, humanError } from './ui';
+import { Dots, T, Btn, Chip, Field, Segmented, Picker, Skeleton, Tip, useToast, useConfirm, humanError } from './ui';
 import { hasRegistrationReview } from './utils/features';
 import {
     loadRegistrations, registrationName, suggestEmployee, linkRegistration,
@@ -61,10 +61,10 @@ export default function RegistrationsPanel({ employees, onChanged }) {
 
     return (
         <section className={`${T.card} overflow-hidden mb-8`}>
-            <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+            <header className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200/80">
                 <div className="flex items-center gap-2.5 min-w-0">
                     <FaUserClock className="text-amber-500 flex-shrink-0" size={15} />
-                    <h2 className="text-[15px] font-bold text-slate-900">Нові реєстрації</h2>
+                    <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900">Нові реєстрації</h2>
                     <Tip text="Працівник реєструється сам на сторінці входу, а тут ви підтверджуєте, хто він у команді. До підтвердження він бачить лише екран очікування." />
                     {pending.length > 0 && <Chip tone="warn">{pending.length} чекають</Chip>}
                 </div>
@@ -80,7 +80,7 @@ export default function RegistrationsPanel({ employees, onChanged }) {
             ) : pending.length === 0 ? (
                 <p className="px-4 py-3.5 text-[13px] text-slate-500">Нових реєстрацій немає</p>
             ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-200/70">
                     {pending.map(reg => (
                         <RegistrationRow key={reg.id} reg={reg} employees={employees} canReject={canReject} onDone={done} />
                     ))}
@@ -88,7 +88,7 @@ export default function RegistrationsPanel({ employees, onChanged }) {
             )}
 
             {showRejected && rejected.length > 0 && (
-                <div className="border-t border-slate-200 bg-slate-50/70 divide-y divide-slate-100">
+                <div className="border-t border-slate-200 bg-slate-50/70 divide-y divide-slate-200/70">
                     {rejected.map(reg => (
                         <RejectedRow key={reg.id} reg={reg} onDone={done} />
                     ))}
@@ -162,9 +162,9 @@ function RegistrationRow({ reg, employees, canReject, onDone }) {
                         <FaUserClock size={13} />
                     </span>
                     <div className="min-w-0">
-                        <div className="text-[14px] font-semibold text-slate-900 truncate">{name}</div>
-                        <div className="text-[12.5px] text-slate-500 truncate">
-                            {reg.email}{reg.phone ? ` · ${reg.phone}` : ''}
+                        <div className="text-[14px] font-semibold text-slate-900 break-words">{name}</div>
+                        <div className="text-[12.5px] text-slate-500 break-words">
+                            <Dots items={[reg.email, reg.phone]} />
                         </div>
                         {suggestion && !open && (
                             <div className="text-[12px] text-indigo-700 mt-0.5">
@@ -255,7 +255,7 @@ function RejectedRow({ reg, onDone }) {
         <div className="flex items-center gap-3 px-4 py-2.5">
             <div className="flex-1 min-w-0">
                 <div className="text-[13px] font-semibold text-slate-600 truncate">{name}</div>
-                <div className="text-[12px] text-slate-400 truncate">{reg.email}{when ? ` · відхилено ${when}` : ''}</div>
+                <div className="text-[12px] text-slate-500 break-words"><Dots items={[reg.email, when && `відхилено ${when}`]} /></div>
             </div>
             <Btn variant="outline" size="sm" icon={FaUndo} onClick={restore} disabled={busy}>Повернути</Btn>
         </div>

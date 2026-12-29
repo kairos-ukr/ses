@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
     FaBell, FaTasks, FaHardHat, FaMoneyBillWave, FaStopwatch, FaShieldAlt, FaBoxes, FaClock, FaCheckDouble, FaTimes,
-} from 'react-icons/fa';
+} from './ui/icons';
 
 import { supabase } from './supabaseClient';
 import { useAuth } from './AuthProvider';
@@ -50,10 +50,10 @@ const KEEP_HOURS = 48;
 const since = () => new Date(Date.now() - KEEP_HOURS * 3600 * 1000).toISOString();
 
 /**
- * variant: 'side' — квадратна кнопка поруч із пошуком у бічному меню;
+ * variant: 'top'  — кнопка у верхній смузі комп'ютера;
  *          'header' — іконка у верхній панелі телефона.
  */
-export default function NotificationBell({ variant = 'side' }) {
+export default function NotificationBell({ variant = 'top' }) {
     const navigate = useNavigate();
     const { employee } = useAuth();
     const empId = employee?.id ?? null;
@@ -137,14 +137,14 @@ export default function NotificationBell({ variant = 'side' }) {
     const unreadIds = items.filter(n => !n.read_at).map(n => n.id);
     const badge = unread > 99 ? '99+' : unread;
 
-    const button = variant === 'side' ? (
+    const button = variant === 'top' ? (
         <button ref={btnRef} type="button" onClick={() => setOpen(v => !v)}
             aria-label={`Сповіщення${unread ? `: ${unread} нових` : ''}`} title="Сповіщення"
-            className={`relative w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-xl border transition-colors
-                ${open ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-white hover:border-slate-300'}`}>
-            <FaBell size={14} />
+            className={`relative w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors
+                ${open ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-100 hover:text-indigo-700'}`}>
+            <FaBell size={14.5} />
             {unread > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10.5px] font-bold flex items-center justify-center tabular-nums">{badge}</span>
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10.5px] font-bold flex items-center justify-center tabular-nums">{badge}</span>
             )}
         </button>
     ) : (
@@ -153,16 +153,16 @@ export default function NotificationBell({ variant = 'side' }) {
             className="relative w-10 h-10 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 flex-shrink-0">
             <FaBell size={16} />
             {unread > 0 && (
-                <span className="absolute top-1 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">{badge}</span>
+                <span className="absolute top-1 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[12px] font-bold flex items-center justify-center tabular-nums">{badge}</span>
             )}
         </button>
     );
 
     const panel = open && createPortal(
         <div ref={panelRef} role="dialog" aria-label="Сповіщення"
-            className="fixed z-[140] inset-x-2 top-14 lg:inset-x-auto lg:left-[268px] lg:top-3 lg:w-[400px] max-h-[80dvh] bg-white rounded-xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
-                <h2 className="text-[15px] font-bold text-slate-900 mr-auto">
+            className="fixed z-[140] inset-x-2 top-14 lg:inset-x-auto lg:right-6 lg:top-[66px] lg:w-[400px] max-h-[80dvh] bg-white rounded-xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center gap-2">
+                <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 mr-auto">
                     Сповіщення <span className="text-[12px] font-medium text-slate-400 ml-1">за 2 дні</span>
                 </h2>
                 {unreadIds.length > 0 && (
@@ -185,7 +185,7 @@ export default function NotificationBell({ variant = 'side' }) {
                         <div className="text-[13.5px] font-semibold text-slate-600">За два дні сповіщень немає</div>
                     </div>
                 ) : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-200/70">
                         {items.map(n => {
                             const Icon = KIND_ICON[n.kind] || FaBell;
                             return (

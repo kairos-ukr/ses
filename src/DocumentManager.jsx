@@ -3,10 +3,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   FaCloudUploadAlt, FaSearch, FaFilePdf, FaFileImage, FaFileAlt, FaFilter,
   FaDownload, FaEye, FaTimes, FaBuilding, FaFolderOpen, FaCheck, FaExclamationTriangle, FaTrash
-} from "react-icons/fa";
-import { useNavigate } from "react-router-dom";
+} from "./ui/icons";
 
 import Layout from "./Layout";
+import { T } from "./ui";
 import { supabase } from "./supabaseClient";
 import { useAuth } from "./AuthProvider";
 import { ingestOfferInBackground } from "./utils/commercialOffer";
@@ -60,7 +60,7 @@ const ConfirmationModal = ({ isOpen, onClose, onConfirm, fileName, isDeleting })
                     initial={{ opacity: 0 }} 
                     animate={{ opacity: 1 }} 
                     exit={{ opacity: 0 }} 
-                    className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[300] flex items-center justify-center p-4"
+                    className="fixed inset-0 bg-[#16244266] backdrop-blur-[3px] z-[300] flex items-center justify-center p-4"
                     onClick={onClose}
                 >
                     <motion.div 
@@ -379,7 +379,7 @@ export default function DocumentsPage() {
 
     return (
         <Layout>
-            <div className="p-4 sm:p-8 space-y-6 max-w-[1600px] mx-auto pb-safe min-h-[calc(100dvh-80px)] flex flex-col">
+            <div className="p-3 sm:px-7 sm:py-6 space-y-4 max-w-[1500px] mx-auto pb-safe min-h-[calc(100dvh-80px)] flex flex-col">
                 <Toast {...notification} onClose={() => setNotification(prev => ({ ...prev, isVisible: false }))} />
                 
                 {/* МОДАЛЬНЕ ВІКНО ПІДТВЕРДЖЕННЯ */}
@@ -392,25 +392,15 @@ export default function DocumentsPage() {
                 />
 
                 {/* HEADER */}
-                <div className="flex flex-col gap-4 flex-none">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-lg">
-                            <FaFolderOpen className="text-white text-lg" />
-                        </div>
-                        <div>
-                            <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">Документи</h1>
-                            <p className="text-slate-500 text-sm">Керування файлами об'єктів</p>
-                        </div>
-                    </div>
-                </div>
+                <h1 className={T.h1}>Документи</h1>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 min-h-0">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1 min-h-0">
                     {/* LEFT COLUMN: Search & Upload */}
-                    <div className="lg:col-span-1 space-y-6 flex flex-col">
+                    <div className="lg:col-span-1 space-y-4 flex flex-col">
                         
                         {/* 1. Пошук */}
-                        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 relative z-30">
-                            <h3 className="font-bold text-slate-800 mb-3 text-sm uppercase tracking-wide">1. Пошук об'єкта</h3>
+                        <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 relative z-30">
+                            <h3 className={`${T.h2} mb-3`}>Об'єкт</h3>
                             <div className="relative">
                                 <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
                                 <input 
@@ -418,7 +408,7 @@ export default function DocumentsPage() {
                                     placeholder="Назва або ID..." 
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 transition outline-none text-sm"
+                                    className="w-full pl-10 pr-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 transition outline-none text-sm"
                                 />
                                 {isSearching && <div className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>}
                             </div>
@@ -427,7 +417,7 @@ export default function DocumentsPage() {
                                 {searchResults.length > 0 && (
                                     <motion.div 
                                         initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                                        className="absolute left-0 right-0 top-full mt-2 bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden max-h-60 overflow-y-auto z-50 mx-5"
+                                        className="absolute left-0 right-0 top-full mt-2 bg-white rounded-xl shadow-xl border border-slate-200/80 overflow-hidden max-h-60 overflow-y-auto z-50 mx-5"
                                     >
                                         {searchResults.map(obj => (
                                             <button 
@@ -452,7 +442,7 @@ export default function DocumentsPage() {
                                     className="mt-3 p-3 bg-indigo-50 border border-indigo-100 rounded-xl flex items-center justify-between"
                                 >
                                     <div>
-                                        <div className="text-[10px] text-indigo-500 font-bold uppercase tracking-wide">Обрано</div>
+                                        <div className="text-[12px] text-indigo-700 font-medium">Обрано</div>
                                         <div className="font-bold text-slate-800 text-sm">{selectedObject.name}</div>
                                     </div>
                                     <button onClick={() => {setSelectedObject(null); setDocuments([]);}} className="p-2 text-slate-400 hover:text-red-500"><FaTimes/></button>
@@ -461,15 +451,15 @@ export default function DocumentsPage() {
                         </div>
 
                         {/* 2. Завантаження */}
-                        <div className={`bg-white rounded-2xl p-5 shadow-sm border border-slate-200 transition-all flex-1 ${!selectedObject ? 'opacity-50 pointer-events-none grayscale' : ''}`}>
-                            <h3 className="font-bold text-slate-800 mb-3 text-sm uppercase tracking-wide">2. Завантаження</h3>
+                        <div className={`bg-white rounded-xl p-5 shadow-sm border border-slate-200 transition-all flex-1 ${!selectedObject ? 'opacity-60 pointer-events-none' : ''}`}>
+                            <h3 className={`${T.h2} mb-3`}>Завантажити файли</h3>
                             <form onSubmit={handleUpload} className="space-y-4">
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-500 mb-1.5 ml-1">Тип документа</label>
+                                    <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5">Тип документа</label>
                                     <select 
                                         value={docType} 
                                         onChange={(e) => setDocType(e.target.value)}
-                                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl appearance-none focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
+                                        className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg hover:border-slate-400/70 focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-100 appearance-none outline-none text-sm"
                                     >
                                         {DOC_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
                                     </select>
@@ -488,7 +478,7 @@ export default function DocumentsPage() {
                                 </div>
                                 
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-500 mb-1.5 ml-1">Файли</label>
+                                    <label className="block text-[12.5px] font-medium text-slate-600 mb-1.5">Файли</label>
                                     <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50 hover:border-indigo-400 transition-colors bg-slate-50/50">
                                         <div className="flex flex-col items-center justify-center">
                                             <FaCloudUploadAlt className="w-6 h-6 text-slate-400 mb-1" />
@@ -508,7 +498,7 @@ export default function DocumentsPage() {
                                 {uploadFiles.length > 0 && (
                                     <div className="max-h-32 overflow-y-auto space-y-2 custom-scrollbar pr-1">
                                         {uploadFiles.map((file, idx) => (
-                                            <div key={idx} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg border border-slate-100 text-xs">
+                                            <div key={idx} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg border border-slate-200/80 text-xs">
                                                 <span className="truncate flex-1 mr-2 text-slate-700">{file.name}</span>
                                                 <button 
                                                     type="button"
@@ -525,7 +515,7 @@ export default function DocumentsPage() {
                                 <button 
                                     type="submit" 
                                     disabled={isUploading || uploadFiles.length === 0}
-                                    className="w-full py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold rounded-xl shadow-lg disabled:opacity-50 flex justify-center items-center gap-2 hover:shadow-xl transition-all active:scale-95"
+                                    className="w-full py-3 bg-indigo-600 text-white font-semibold rounded-lg shadow-lg disabled:opacity-50 flex justify-center items-center gap-2 hover:shadow-xl transition-all"
                                 >
                                     {isUploading ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : "Завантажити"}
                                 </button>
@@ -535,12 +525,12 @@ export default function DocumentsPage() {
 
                     {/* RIGHT COLUMN: Document List */}
                     <div className="lg:col-span-2 lg:h-full lg:min-h-[500px] h-auto">
-                         <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 lg:h-full h-auto flex flex-col">
-                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 border-b border-slate-100 pb-4 flex-none">
+                         <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 lg:h-full h-auto flex flex-col">
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 border-b border-slate-200/80 pb-4 flex-none">
                                 <div>
-                                    <h3 className="font-bold text-slate-800 text-lg">Архів документів</h3>
-                                    <p className="text-sm text-slate-500">
-                                        {selectedObject ? `Файли для "${selectedObject.name}"` : "Оберіть об'єкт зліва"}
+                                    <h3 className={T.h2}>Архів документів</h3>
+                                    <p className="mt-0.5 text-[13px] text-slate-500">
+                                        {selectedObject ? selectedObject.name : "Оберіть об'єкт"}
                                     </p>
                                 </div>
                                 
@@ -548,15 +538,15 @@ export default function DocumentsPage() {
                                     <div className="relative z-20">
                                         <button 
                                             onClick={() => setShowFilters(!showFilters)} 
-                                            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${showFilters ? 'bg-indigo-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                                            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${showFilters ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                                         >
-                                            <FaFilter /> Фільтр {docFilter !== "Всі" && `(${docFilter.slice(0,5)}...)`}
+                                            <FaFilter /> {docFilter !== "Всі" ? docFilter : 'Фільтр'}
                                         </button>
                                         <AnimatePresence>
                                             {showFilters && (
                                                 <motion.div 
                                                     initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                                                    className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden"
+                                                    className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200/80 overflow-hidden"
                                                 >
                                                     <button onClick={() => {setDocFilter("Всі"); setShowFilters(false)}} className="w-full text-left px-4 py-3 hover:bg-indigo-50 text-sm font-medium border-b border-slate-50">Всі типи</button>
                                                     {DOC_TYPES.map(type => (

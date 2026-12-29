@@ -9,7 +9,7 @@
 // =====================================================================
 
 import React, { useState } from 'react';
-import { FaKey, FaCopy, FaShareAlt, FaCheck, FaTimes, FaRedo, FaExclamationTriangle } from 'react-icons/fa';
+import { FaKey, FaCopy, FaShareAlt, FaCheck, FaTimes, FaRedo, FaExclamationTriangle } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { T, Btn, Tip, Spinner, useToast, humanError } from '../ui';

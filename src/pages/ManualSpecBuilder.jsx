@@ -14,12 +14,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     FaPlus, FaTrash, FaClipboardList, FaLayerGroup, FaSearch,
     FaExclamationTriangle, FaMinus, FaBoxOpen, FaExchangeAlt, FaTimes,
-} from 'react-icons/fa';
+} from '../ui/icons';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
 import { NomenclatureModal } from './NomenclatureModal';
 import { nomFullName } from '../domain/nomenclature';
-import {
+import { Dots,
     T, TONE, Btn, IconBtn, Chip, Picker, Modal, EmptyState,
     Skeleton, useToast, useConfirm, humanError, num,
 } from '../ui';
@@ -432,8 +432,7 @@ export default function ManualSpecBuilder({
                         <div className="flex items-center gap-2 flex-wrap text-[11px]">
                             {loading ? null : base ? (
                                 <span className="text-slate-500">
-                                    Правимо <b className="text-slate-900">{base.name || `V.${base.version}`}</b>
-                                    {' · '}<b className="text-slate-900 tabular-nums">{diff.total}</b> позицій
+                                    <Dots items={[<>Правимо <b className="text-slate-900">{base.name || `V.${base.version}`}</b></>, <><b className="text-slate-900 tabular-nums">{diff.total}</b> позицій</>]} />
                                 </span>
                             ) : (
                                 <Chip tone="warn">чинної специфікації немає — буде перша</Chip>
@@ -489,7 +488,7 @@ export default function ManualSpecBuilder({
                                 <div className="flex items-center gap-2 mb-1.5">
                                     <FaLayerGroup className="text-slate-400" size={10} />
                                     <span className={T.label}>{groupName}</span>
-                                    <span className="text-[10px] font-bold text-slate-400">{groupRows.length}</span>
+                                    <span className="text-[12px] font-bold text-slate-400">{groupRows.length}</span>
                                     <span className="flex-1 h-px bg-slate-200 ml-1" />
                                 </div>
 
@@ -571,7 +570,7 @@ export default function ManualSpecBuilder({
                                                                 />
                                                                 <IconBtn variant="soft" icon={FaPlus} label="Більше"
                                                                     onClick={() => bump(row.key, +1)} />
-                                                                <span className="text-[10px] font-bold text-slate-400 w-7">
+                                                                <span className="text-[12px] font-bold text-slate-400 w-7">
                                                                     {nom?.unit?.name || 'шт'}
                                                                 </span>
                                                                 <IconBtn variant="ghost" icon={FaExchangeAlt}
@@ -597,12 +596,14 @@ export default function ManualSpecBuilder({
                             </div>
                         ))}
 
-                        <div className={`${TONE.neutral.chip} border rounded-lg px-3 py-2 text-[11.5px] leading-relaxed`}>
-                            <FaClipboardList className="inline mr-1.5" size={10} />
+                        <div className={`${TONE.neutral.chip} border rounded-lg px-3 py-2 text-[12px] leading-relaxed flex items-start gap-2`}>
+                            <FaClipboardList className="mt-1 flex-shrink-0" size={11} />
+                            <span className="min-w-0">
                             <b>Оновити чинну</b> — правки лягають у ту саму специфікацію,
                             версія не змінюється. <b>Нова версія</b> — чинна стає архівною,
                             а поточний список зберігається як V.{version}. Резерви й видачі
                             в обох випадках лишаються: вони прив'язані до об'єкта, а не до версії.
+                            </span>
                         </div>
                     </div>
                 )}

@@ -8,7 +8,7 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FaPaperclip, FaFileAlt, FaFilePdf, FaTimes } from 'react-icons/fa';
+import { FaPaperclip, FaFileAlt, FaFilePdf, FaTimes } from './ui/icons';
 
 import { T, Btn, Tip, Spinner, useToast, useConfirm, humanError } from './ui';
 import { WORKFLOW_UPLOADER_URL } from './utils/workflowUpload';

@@ -13,7 +13,7 @@
 // =====================================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaUnlock, FaUndo, FaCheck, FaCopy, FaTrash, FaChevronDown, FaPlus } from 'react-icons/fa';
+import { FaUnlock, FaUndo, FaCheck, FaCopy, FaTrash, FaChevronDown, FaPlus } from '../ui/icons';
 
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../AuthProvider';
@@ -209,7 +209,7 @@ export function AccessTemplates({ templates, employees, onChanged }) {
 
     return (
         <div className={`${T.card} overflow-hidden`}>
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-200/70">
                 {templates.map(t => {
                     const isOpen = open === t.key;
                     const n = usage[t.key] || 0;
@@ -228,14 +228,14 @@ export function AccessTemplates({ templates, employees, onChanged }) {
                                 <FaChevronDown size={10} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                             </button>
                             {isOpen && draft && (
-                                <div className="px-3 sm:px-4 pb-4 pt-1 bg-slate-50/60 border-t border-slate-100 space-y-3">
+                                <div className="px-3 sm:px-4 pb-4 pt-1 bg-slate-50/60 border-t border-slate-200/80 space-y-3">
                                     <div className="flex flex-wrap items-center gap-2 pt-2">
                                         <input className={`${T.input} !h-9 flex-1 min-w-[180px]`} value={draft.name} disabled={!canEdit}
                                             onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} aria-label="Назва шаблону" />
                                         <span className="inline-flex rounded-lg border border-slate-200 overflow-hidden">
                                             {['crm', 'montazh'].map(a => (
                                                 <button key={a} type="button" disabled={!canEdit} onClick={() => setDraft(d => ({ ...d, app: a }))}
-                                                    className={`h-9 px-3 text-[12.5px] font-semibold ${draft.app === a ? 'bg-slate-900 text-white' : 'bg-white text-slate-500'}`}>
+                                                    className={`h-9 px-3 text-[12.5px] font-semibold ${draft.app === a ? 'bg-indigo-50 text-indigo-700' : 'bg-white text-slate-500'}`}>
                                                     {APP_LABEL[a]}
                                                 </button>
                                             ))}
@@ -261,7 +261,7 @@ export function AccessTemplates({ templates, employees, onChanged }) {
                 })}
             </ul>
             {canEdit && templates.length > 0 && (
-                <div className="p-3 border-t border-slate-100">
+                <div className="p-3 border-t border-slate-200/80">
                     <Btn size="sm" variant="soft" icon={FaPlus} disabled={busy} onClick={() => copy(templates.find(x => x.key === 'office') || templates[0])}>
                         Новий шаблон (на основі «Офіс»)
                     </Btn>

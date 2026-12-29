@@ -1,352 +1,277 @@
 // =====================================================================
-//  K-CORE · «Працівники → Історія» — де працювала людина
+//  K-CORE · «Працівники → Історія» — хто де працював
 //
-//  Лише ті, хто в графіку монтажу (монтажники й бригадири; офіс — якщо
-//  в картці ввімкнено «У графіку монтажу»). Ліворуч — люди з кількістю
-//  днів на об'єктах і відряджень за період; праворуч — дні обраної
-//  людини: об'єкт, з ким працювала, відрядження, чи здано звіт.
-//  Зверху — підсумок періоду: виїзди, об'єкти, відрядження, вихідні
-//  (дні без графіка пн–сб рахуються самі), відпустка й лікарняний.
-//  Людина й період — в адресі (?p=…&r=…), тож посиланням можна
-//  поділитися. На телефоні — спершу список, потім дні людини.
+//  Угорі — період з якого по яке. Ліворуч люди з кількістю днів,
+//  праворуч — виїзди: «ОСББ Приклад, 8–18 грудня, 10 днів, відрядження».
+//  Людину не обрано — видно всі об'єкти періоду і хто там був; обрано —
+//  її виїзди, вихідні й відпустки. Виїзд розгортається по днях.
+//  Що вважати одним виїздом — domain/trips.js. Період і людина — в адресі.
 // =====================================================================
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-    FaChevronLeft, FaChevronRight, FaHistory, FaMapMarkerAlt, FaSuitcase, FaCheck, FaUsers, FaHardHat,
-} from 'react-icons/fa';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { FaArrowRight, FaCheck, FaChevronDown, FaChevronLeft, FaChevronRight, FaHardHat, FaSuitcase } from './ui/icons';
 
 import { supabase } from './supabaseClient';
-import { T, Chip, Segmented, Skeleton, EmptyState, SearchInput } from './ui';
+import { Dots, T, Chip, EmptyState, SearchInput, Skeleton, useToast, humanError } from './ui';
+import PeriodPicker, { usePeriod } from './ui/PeriodPicker';
 import { inSchedule } from './domain/access';
+import { daysBetween, isSunday, isoDay, parseDay, rangeText, shiftDay } from './domain/period';
+import { visitsOf } from './domain/trips';
+import { count } from './domain/words';
 import { fetchAll } from './utils/fetchAll';
+import { loadAbsences, loadSchedule } from './utils/scheduleData';
 
-const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
-const shiftDay = (s, n) => { const d = parseDay(s); d.setDate(d.getDate() + n); return isoDay(d); };
-const monthStart = (s, back = 0) => { const d = parseDay(s); return isoDay(new Date(d.getFullYear(), d.getMonth() - back, 1, 12)); };
-const monthEnd = (s) => { const d = parseDay(s); return isoDay(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)); };
-const monthTitle = (s) => { const t = parseDay(s).toLocaleDateString('uk-UA', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
-const daysWord = (n) => {
-    const m10 = n % 10, m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return 'день';
-    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'дні';
-    return 'днів';
-};
-
-const ABSENCE = { OFF: 'вихідний', VACATION: 'відпустка', SICK_LEAVE: 'лікарняний' };
-
-const RANGES = [
-    { value: 'month', label: 'Цей місяць' },
-    { value: 'prev', label: 'Минулий' },
-    { value: 'q', label: '3 місяці' },
-];
-
-/** Межі періоду: від — до (включно) */
-const rangeOf = (r, today) => {
-    if (r === 'prev') { const from = monthStart(today, 1); return { from, to: monthEnd(from) }; }
-    if (r === 'q') return { from: monthStart(today, 2), to: monthEnd(today) };
-    return { from: monthStart(today), to: monthEnd(today) };
-};
+const ABSENCE = { OFF: 'Вихідний', VACATION: 'Відпустка', SICK_LEAVE: 'Лікарняний' };
+const days = (n) => count(n, 'день', 'дні', 'днів');
+const roleOf = (e) => (e.role === 'installer' ? (Number(e.tier) === 1 ? 'бригадир' : 'монтажник') : e.position || 'офіс');
 
 export default function EmployeeHistoryPage() {
-    const navigate = useNavigate();
     const [params, setParams] = useSearchParams();
+    const [period, setPeriod] = usePeriod();
+    const { from, to } = period;
     const today = isoDay();
-    const range = RANGES.some(r => r.value === params.get('r')) ? params.get('r') : 'month';
-    const { from, to } = rangeOf(range, today);
-    const pickedId = params.get('p') ? Number(params.get('p')) : null;
-    const setParam = (k, v) => setParams(prev => {
-        const p = new URLSearchParams(prev);
-        if (v == null || v === '') p.delete(k); else p.set(k, String(v));
-        return p;
-    }, { replace: true });
+    const pickedId = Number(params.get('p')) || null;
+    const wholeTeam = params.get('p') === 'all';        // на телефоні «Уся команда» — окремий екран
+    const pick = (id) => setParams(prev => { const p = new URLSearchParams(prev); if (id) p.set('p', String(id)); else p.delete('p'); return p; });
 
+    const toast = useToast();
     const [people, setPeople] = useState(null);
-    const [team, setTeam] = useState(null);     // рядки графіка всієї команди за період
+    const [data, setData] = useState(null);      // { rows, absent, reports } за період
     const [q, setQ] = useState('');
 
     useEffect(() => {
         supabase.from('employees').select('id, custom_id, name, position, role, tier, in_schedule, hidden_from_list, access_blocked_at')
-            .order('name').then(({ data }) => setPeople(data || []));
+            .order('name').then(({ data: d }) => setPeople(d || []));
     }, []);
-
     useEffect(() => {
         let alive = true;
-        setTeam(null);
-        fetchAll(() => supabase.from('installation_workers').select('employee_custom_id, work_date, business_trip')
-            .gte('work_date', from).lte('work_date', to).not('employee_custom_id', 'is', null).order('id'))
-            .then(rows => { if (alive) setTeam(rows); })
-            .catch(() => { if (alive) setTeam([]); });
+        setData(null);
+        Promise.all([
+            loadSchedule(from, to), loadAbsences(from, to),
+            fetchAll(() => supabase.from('installer_reports').select('id, installation_custom_id, work_date').gte('work_date', from).lte('work_date', to).not('submitted_at', 'is', null).order('id')),
+        ]).then(([rows, absent, reports]) => { if (alive) setData({ rows, absent, reports: new Set(reports.map(r => `${r.installation_custom_id}|${r.work_date}`)) }); })
+            .catch(e => { if (alive) { toast(humanError(e), 'error'); setData({ rows: [], absent: new Map(), reports: new Set() }); } });
         return () => { alive = false; };
-    }, [from, to]);
+    }, [from, to, toast]);
 
-    // Скільки днів на об'єктах (до сьогодні) і відряджень — для списку людей
-    const counts = useMemo(() => {
+    const nameOf = useMemo(() => new Map((people || []).map(e => [e.custom_id, e.name])), [people]);
+    const byPerson = useMemo(() => {
         const m = new Map();
-        (team || []).forEach(r => {
-            if (r.work_date > today) return;
-            const c = m.get(r.employee_custom_id) || { days: new Set(), trips: new Set() };
-            c.days.add(r.work_date);
-            if (r.business_trip) c.trips.add(r.work_date);
-            m.set(r.employee_custom_id, c);
+        (data?.rows || []).forEach(r => {
+            if (data.absent.get(r.emp)?.has(r.date)) return;
+            if (!m.has(r.emp)) m.set(r.emp, { rows: [], days: new Set(), trips: new Set() });
+            const c = m.get(r.emp);
+            c.rows.push(r);
+            if (r.date <= today) { c.days.add(r.date); if (r.trip) c.trips.add(r.date); }
         });
         return m;
-    }, [team, today]);
+    }, [data, today]);
 
-    // У списку — лише ті, хто в графіку монтажу; прихований (тимчасовий) — якщо працював у цьому періоді
+    // Лише ті, хто в графіку монтажу; прихований (тимчасовий) — якщо працював у цьому періоді
     const list = useMemo(() => (people || [])
-        .filter(e => !e.access_blocked_at && inSchedule(e) && (!e.hidden_from_list || counts.has(e.custom_id)))
-        .filter(e => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase())),
-    [people, counts, q]);
+        .filter(e => !e.access_blocked_at && inSchedule(e) && (!e.hidden_from_list || byPerson.has(e.custom_id)))
+        .filter(e => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase())), [people, byPerson, q]);
 
     const picked = (people || []).find(e => e.custom_id === pickedId) || null;
+    const loading = people === null || data === null;
+
+    // Хто був на тому ж об'єкті того ж дня
+    const crewOf = useMemo(() => {
+        const m = new Map();
+        (data?.rows || []).forEach(r => { const k = `${r.key}|${r.date}`; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(r.emp); });
+        return m;
+    }, [data]);
 
     return (
-        <div className="min-h-full bg-slate-100 pb-24">
-            <div className="max-w-[1300px] mx-auto p-2 sm:p-4 space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[17px] font-bold text-slate-900 mr-auto inline-flex items-center gap-2">
-                        <FaHistory size={13} className="text-indigo-500" />
-                        {range === 'q' ? `${monthTitle(from)} — ${monthTitle(to)}` : monthTitle(from)}
-                    </h2>
-                    <Segmented value={range} onChange={(v) => setParam('r', v === 'month' ? null : v)} options={RANGES} />
-                </div>
+        <div className="max-w-[1300px] p-3 sm:px-7 sm:pt-1 sm:pb-6 space-y-4 text-slate-800">
+            <PeriodPicker value={period} onChange={setPeriod} />
 
-                <div className="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-3 items-start">
-                    {/* Люди — на телефоні ховаються, коли людину обрано */}
-                    <section className={`${T.card} overflow-hidden ${picked ? 'hidden lg:block' : ''}`}>
-                        <div className="p-2.5 border-b border-slate-100">
-                            <SearchInput value={q} onChange={setQ} placeholder="Пошук людини" />
-                        </div>
-                        {people === null || team === null ? <Skeleton rows={8} /> : list.length === 0 ? (
-                            <div className="px-4 py-8 text-center text-[13px] text-slate-400">Нікого не знайдено</div>
-                        ) : (
-                            <ul className="divide-y divide-slate-100 max-h-none lg:max-h-[calc(100vh-220px)] lg:overflow-y-auto">
-                                {list.map(e => {
-                                    const c = counts.get(e.custom_id);
-                                    const on = e.custom_id === pickedId;
-                                    return (
-                                        <li key={e.custom_id}>
-                                            <button type="button" onClick={() => setParam('p', e.custom_id)} aria-current={on ? 'true' : undefined}
-                                                className={`w-full text-left px-3.5 py-2.5 flex items-center gap-2 min-h-[52px] ${on ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}>
-                                                <span className="min-w-0 flex-1">
-                                                    <span className={`block text-[13.5px] font-semibold break-words ${on ? 'text-indigo-800' : 'text-slate-800'}`}>{e.name}</span>
-                                                    <span className="block text-[11.5px] text-slate-400 break-words">
-                                                        {[Number(e.tier) === 1 && e.role === 'installer' ? 'бригадир' : null, e.role !== 'installer' ? (e.position || 'офіс') : null].filter(Boolean).join(' · ') || ' '}
-                                                    </span>
-                                                </span>
-                                                <span className="flex-shrink-0 text-right">
-                                                    <span className="block text-[13px] font-bold tabular-nums text-slate-800">{c ? c.days.size : 0}</span>
-                                                    {c?.trips.size > 0 && <span className="block text-[11px] font-semibold text-amber-700 tabular-nums">відр. {c.trips.size}</span>}
-                                                </span>
-                                                <FaChevronRight size={10} className="text-slate-300 flex-shrink-0 lg:hidden" />
-                                            </button>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        )}
-                    </section>
+            <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-4 items-start">
+                <section className={`${T.card} overflow-hidden ${picked || wholeTeam ? 'hidden lg:block' : ''}`}>
+                    <div className="p-3 border-b border-slate-200/80"><SearchInput value={q} onChange={setQ} placeholder="Пошук людини" /></div>
+                    {loading ? <Skeleton rows={8} /> : (
+                        <ul className="divide-y divide-slate-200/70 lg:max-h-[calc(100vh-230px)] lg:overflow-y-auto custom-scrollbar">
+                            {!q.trim() && (
+                                <li>
+                                    <button type="button" onClick={() => pick('all')} aria-current={!picked ? 'true' : undefined}
+                                        className={`w-full text-left px-4 min-h-[48px] text-[14px] font-semibold ${!picked ? 'bg-indigo-50 text-indigo-800' : 'text-slate-900 hover:bg-slate-50'}`}>Уся команда</button>
+                                </li>
+                            )}
+                            {list.map(e => {
+                                const c = byPerson.get(e.custom_id);
+                                const on = e.custom_id === pickedId;
+                                return (
+                                    <li key={e.custom_id}>
+                                        <button type="button" onClick={() => pick(e.custom_id)} aria-current={on ? 'true' : undefined}
+                                            className={`w-full text-left px-4 py-2.5 min-h-[52px] flex items-center gap-3 ${on ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}>
+                                            <span className={`min-w-0 flex-1 text-[14px] font-semibold break-words ${on ? 'text-indigo-800' : 'text-slate-900'}`}>{e.name}</span>
+                                            <span className="flex-shrink-0 text-right leading-tight tabular-nums">
+                                                <span className={`block text-[13.5px] ${c?.days.size ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>{c?.days.size ? days(c.days.size) : 'не було'}</span>
+                                                {c?.trips.size > 0 && <span className="block text-[12.5px] text-amber-800">відрядження {days(c.trips.size)}</span>}
+                                            </span>
+                                            <FaChevronRight size={10} className="text-slate-300 flex-shrink-0 lg:hidden" />
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                            {!list.length && <li className="px-4 py-8 text-center text-[13.5px] text-slate-600">Нікого не знайдено</li>}
+                        </ul>
+                    )}
+                </section>
 
-                    {/* Дні обраної людини */}
-                    <div className={`min-w-0 ${picked ? '' : 'hidden lg:block'}`}>
-                        {picked ? (
-                            <PersonHistory key={`${picked.custom_id}-${from}`} person={picked} from={from} to={to} today={today}
-                                onBack={() => setParam('p', null)} onOpen={(id) => navigate(`/project/${id}`)} />
-                        ) : (
-                            <div className={T.card}>
-                                <EmptyState icon={FaUsers} title="Оберіть людину" hint="Ліворуч — скільки днів кожен працював на об'єктах за період." />
-                            </div>
-                        )}
-                    </div>
+                <div className={`min-w-0 ${picked || wholeTeam ? '' : 'hidden lg:block'}`}>
+                    {loading ? <div className={T.card}><Skeleton rows={8} /></div>
+                        : picked ? <Person key={picked.custom_id} person={picked} mine={byPerson.get(picked.custom_id)} absent={data.absent.get(picked.custom_id) || new Map()} period={period} today={today}
+                            reports={data.reports} crewOf={crewOf} nameOf={nameOf} onBack={() => pick(null)} />
+                            : <Team rows={data.rows} absent={data.absent} period={period} today={today} reports={data.reports} crewOf={crewOf} nameOf={nameOf} onBack={() => pick(null)} />}
                 </div>
             </div>
         </div>
     );
 }
 
-/* ---------------------------------------------------------------------
- *  Одна людина: підсумок періоду і дні по місяцях
- * ------------------------------------------------------------------- */
-function PersonHistory({ person, from, to, today, onBack, onOpen }) {
-    const cid = person.custom_id;
-    const [data, setData] = useState(null);
-
-    const load = useCallback(async () => {
-        const [w, a, r] = await Promise.all([
-            supabase.from('installation_workers')
-                .select('installation_custom_id, work_date, notes, business_trip, installation:installations(custom_id, name, client:clients(populated_place))')
-                .eq('employee_custom_id', cid).gte('work_date', from).lte('work_date', to).order('work_date', { ascending: false }),
-            supabase.from('attendance').select('work_date, status').eq('employee_custom_id', cid)
-                .gte('work_date', from).lte('work_date', to).in('status', Object.keys(ABSENCE)),
-            supabase.from('installer_reports').select('installation_custom_id, work_date, submitted_at, author_id')
-                .contains('crew', [cid]).gte('work_date', from).lte('work_date', to).not('submitted_at', 'is', null),
-        ]);
-        const rows = w.data || [];
-        // З ким працювала: інші люди на тих самих об'єктах у ті самі дні
-        const ids = [...new Set(rows.map(x => x.installation_custom_id).filter(Boolean))];
-        const { data: mates } = ids.length
-            ? await supabase.from('installation_workers').select('installation_custom_id, work_date, employee:employees(custom_id, name)')
-                .in('installation_custom_id', ids).gte('work_date', from).lte('work_date', to).neq('employee_custom_id', cid)
-            : { data: [] };
-        setData({ rows, absent: a.data || [], reports: r.data || [], mates: mates || [] });
-    }, [cid, from, to]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const view = useMemo(() => {
-        if (!data) return null;
-        const absent = new Map(data.absent.map(x => [x.work_date, x.status]));
-        const reported = new Set(data.reports.map(x => `${x.installation_custom_id}|${x.work_date}`));
-        const mates = new Map();
-        data.mates.forEach(m => {
-            const k = `${m.installation_custom_id}|${m.work_date}`;
-            if (!mates.has(k)) mates.set(k, []);
-            if (m.employee?.name) mates.get(k).push(m.employee.name);
-        });
-        const work = data.rows.filter(x => !absent.has(x.work_date));
-        const workDays = new Set(work.map(x => x.work_date));
-        const past = (d) => d <= today;
-
-        // Вихідні: дні пн–сб до сьогодні без графіка й без відпустки — сам собою вихідний
-        let autoOff = 0;
-        const end = to < today ? to : today;
-        for (let d = from; d <= end; d = shiftDay(d, 1)) {
-            if (parseDay(d).getDay() !== 0 && !workDays.has(d) && !absent.has(d)) autoOff += 1;
-        }
-        const leave = [...absent.entries()].filter(([, s]) => s !== 'OFF');
-
-        // Стрічка: робочі дні й відсутності, по місяцях
-        const items = [
-            ...work.map(x => {
-                const k = `${x.installation_custom_id}|${x.work_date}`;
-                return {
-                    kind: 'work', date: x.work_date, id: x.installation_custom_id,
-                    title: x.installation?.name || x.notes || 'Завдання', place: x.installation?.client?.populated_place || null,
-                    notes: x.installation_custom_id ? x.notes : null, trip: !!x.business_trip,
-                    mates: [...new Set(mates.get(k) || [])], report: x.installation_custom_id ? reported.has(k) : null,
-                };
-            }),
-            ...[...absent.entries()].map(([date, status]) => ({ kind: 'absent', date, status })),
-        ].sort((x, y) => y.date.localeCompare(x.date));
-        const months = [];
-        items.forEach(it => {
-            const key = it.date.slice(0, 7);
-            if (!months.length || months[months.length - 1].key !== key) months.push({ key, title: monthTitle(it.date), items: [] });
-            months[months.length - 1].items.push(it);
-        });
-
-        return {
-            days: [...workDays].filter(past).length,
-            planned: [...workDays].filter(d => !past(d)).length,
-            objects: new Set(work.filter(x => x.installation_custom_id && past(x.work_date)).map(x => x.installation_custom_id)).size,
-            trips: new Set(work.filter(x => x.business_trip && past(x.work_date)).map(x => x.work_date)).size,
-            off: autoOff + [...absent.values()].filter(s => s === 'OFF').length,
-            leave: leave.length,
-            noReport: items.filter(it => it.kind === 'work' && it.report === false && it.date < today).length,
-            months,
-        };
-    }, [data, from, to, today]);
-
-    return (
-        <div className="space-y-3">
-            <section className={`${T.card} p-3.5`}>
-                <div className="flex items-start gap-2">
-                    <button type="button" onClick={onBack} aria-label="До списку людей"
-                        className="lg:hidden w-9 h-9 -ml-1 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 flex-shrink-0">
-                        <FaChevronLeft size={13} />
-                    </button>
-                    <div className="min-w-0 flex-1">
-                        <div className="text-[16px] font-bold text-slate-900 break-words">{person.name}</div>
-                        <div className="text-[12px] text-slate-500 break-words">
-                            {[Number(person.tier) === 1 && person.role === 'installer' ? 'бригадир' : null, person.position].filter(Boolean).join(' · ') || 'монтажник'}
-                        </div>
-                    </div>
-                </div>
-                {view === null ? <div className="mt-3 h-16 rounded-lg bg-slate-100 animate-pulse" /> : (
-                    <div className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
-                        <Stat value={view.days} label={`${daysWord(view.days)} на об'єктах`} strong />
-                        <Stat value={view.objects} label={{ 'день': "об'єкт", 'дні': "об'єкти", 'днів': "об'єктів" }[daysWord(view.objects)]} />
-                        <Stat value={view.trips} label={`${daysWord(view.trips)} відрядження`} tone="warn" />
-                        <Stat value={view.off} label="вихідних" tone="muted" />
-                        <Stat value={view.leave} label="відпустка / лікарняний" tone="muted" />
-                    </div>
-                )}
-                {view && (view.planned > 0 || view.noReport > 0) && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                        {view.planned > 0 && <Chip tone="info">ще заплановано: {view.planned}</Chip>}
-                        {view.noReport > 0 && <Chip tone="warn">днів без звіту бригади: {view.noReport}</Chip>}
-                    </div>
-                )}
-            </section>
-
-            {view === null ? <div className={T.card}><Skeleton rows={6} /></div> : view.months.length === 0 ? (
-                <div className={T.card}><EmptyState icon={FaHardHat} title="За цей період виїздів немає" /></div>
-            ) : view.months.map(m => (
-                <section key={m.key} className={`${T.card} overflow-hidden`}>
-                    <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/70 text-[12px] font-bold uppercase tracking-wide text-slate-500">{m.title}</div>
-                    <ul className="divide-y divide-slate-100">
-                        {m.items.map((it, i) => <DayRow key={`${it.date}-${i}`} it={it} today={today} onOpen={onOpen} />)}
-                    </ul>
-                </section>
-            ))}
-        </div>
-    );
-}
-
-const STAT_TONE = { warn: 'text-amber-700', muted: 'text-slate-500' };
-const Stat = ({ value, label, tone, strong }) => (
-    <div className={`rounded-lg px-2.5 py-2 ${strong ? 'bg-indigo-50' : 'bg-slate-50'}`}>
-        <div className={`text-[22px] font-bold leading-none tabular-nums ${strong ? 'text-indigo-800' : STAT_TONE[tone] || 'text-slate-800'}`}>{value}</div>
-        <div className="text-[11.5px] text-slate-500 mt-1 leading-tight">{label}</div>
-    </div>
+const Back = ({ onClick }) => (
+    <button type="button" onClick={onClick} aria-label="До списку людей" className="lg:hidden w-10 h-10 -ml-2.5 -my-1.5 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 flex-shrink-0"><FaChevronLeft size={13} /></button>
 );
 
-function DayRow({ it, today, onOpen }) {
-    const d = parseDay(it.date);
-    const dateBox = (
-        <div className={`w-11 flex-shrink-0 text-center rounded-lg py-1 ${it.date === today ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
-            <div className="text-[16px] font-bold leading-tight tabular-nums">{d.getDate()}</div>
-            <div className={`text-[10.5px] font-semibold uppercase ${it.date === today ? 'text-indigo-100' : 'text-slate-400'}`}>{d.toLocaleDateString('uk-UA', { weekday: 'short' })}</div>
-        </div>
-    );
-    if (it.kind === 'absent') {
-        return (
-            <li className="px-3.5 py-2.5 flex items-center gap-3">
-                {dateBox}
-                <Chip tone={it.status === 'OFF' ? 'neutral' : 'danger'}>{ABSENCE[it.status] || it.status}</Chip>
-            </li>
-        );
-    }
-    const future = it.date > today;
+/* ------------------------------ Уся команда ------------------------------ */
+
+function Team({ rows, absent, period, today, reports, crewOf, nameOf, onBack }) {
+    const visits = useMemo(() => visitsOf(rows.filter(r => r.id && !absent.get(r.emp)?.has(r.date))).sort((a, b) => b.to.localeCompare(a.to) || b.from.localeCompare(a.from)), [rows, absent]);
     return (
-        <li className="px-3.5 py-2.5 flex items-start gap-3">
-            {dateBox}
-            <div className="min-w-0 flex-1">
-                {it.id ? (
-                    <button type="button" onClick={() => onOpen(it.id)} className="text-left text-[14px] font-semibold text-slate-900 hover:text-indigo-700 break-words">
-                        <span className="font-mono text-[11px] text-slate-400 mr-1">СЕС-{it.id}</span>{it.title}
-                    </button>
-                ) : (
-                    <div className="text-[14px] font-semibold text-amber-800 break-words">{it.title}</div>
-                )}
-                {(it.place || it.notes) && (
-                    <div className="text-[12px] text-slate-500 break-words inline-flex items-start gap-1">
-                        {it.place && <FaMapMarkerAlt size={9} className="mt-1 flex-shrink-0" />}{[it.place, it.notes].filter(Boolean).join(' · ')}
-                    </div>
-                )}
-                {it.mates.length > 0 && <div className="text-[12px] text-slate-600 break-words">з {it.mates.join(', ')}</div>}
-                {(it.trip || future || it.report != null) && (
-                    <div className="mt-1 flex flex-wrap gap-1.5">
-                        {it.trip && <Chip tone="warn" icon={FaSuitcase}>відрядження</Chip>}
-                        {future ? <Chip tone="info">заплановано</Chip>
-                            : it.report === true ? <Chip tone="ok" icon={FaCheck}>звіт є</Chip>
-                                : it.report === false && it.date < today ? <Chip tone="neutral">без звіту</Chip> : null}
-                    </div>
-                )}
+        <section className={`${T.card} overflow-hidden`}>
+            <div className="px-4 sm:px-5 pt-3.5 pb-1 flex items-center gap-1">
+                <Back onClick={onBack} />
+                <h2 className="text-[16px] font-bold tracking-[-0.015em] text-slate-900">Де працювали {rangeText(period.from, period.to, today)}</h2>
             </div>
+            {visits.length === 0 ? <EmptyState icon={FaHardHat} title="За цей період виїздів немає" /> : (
+                <ul className="divide-y divide-slate-200/70">
+                    {visits.map(v => <Visit key={`${v.key}-${v.from}`} visit={v} today={today} reports={reports} crewOf={crewOf} nameOf={nameOf} />)}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+/* ------------------------------ Одна людина ------------------------------ */
+
+function Person({ person, mine, absent, period, today, reports, crewOf, nameOf, onBack }) {
+    const { from, to } = period;
+    const view = useMemo(() => {
+        const rows = mine?.rows || [];
+        const worked = new Set(rows.map(r => r.date));
+        const end = to < today ? to : today;
+        // Вихідні пн–сб до сьогодні: позначені й ті, де людини просто немає в графіку
+        const all = from <= end ? daysBetween(from, end).filter(d => !isSunday(d)) : [];
+        const off = all.filter(d => absent.get(d) === 'OFF' || (!absent.has(d) && !worked.has(d))).length;
+        const leave = [...absent].filter(([, s]) => s !== 'OFF').length;
+        // Відпустка й лікарняний — відрізками, поруч із виїздами
+        const gone = [];
+        [...absent].sort((a, b) => a[0].localeCompare(b[0])).forEach(([date, status]) => {
+            const last = gone[gone.length - 1];
+            if (last && last.status === status && shiftDay(last.to, 1) === date) last.to = date;
+            else gone.push({ status, from: date, to: date });
+        });
+        return {
+            off, leave,
+            objects: new Set(rows.filter(r => r.id && r.date <= today).map(r => r.id)).size,
+            planned: [...worked].filter(d => d > today).length,
+            items: [...visitsOf(rows).map(v => ({ to: v.to, visit: v })), ...gone.map(g => ({ to: g.to, gone: g }))].sort((a, b) => b.to.localeCompare(a.to)),
+        };
+    }, [mine, absent, from, to, today]);
+
+    const facts = [
+        ['Працює', mine?.days.size ? days(mine.days.size) : 'не було'],
+        ["Об'єктів", view.objects],
+        ['У відрядженні', mine?.trips.size ? days(mine.trips.size) : 'не було'],
+        ['Вихідних', view.off],
+        ...(view.leave ? [['Відпустка, лікарняний', days(view.leave)]] : []),
+        ...(view.planned ? [['Ще заплановано', days(view.planned)]] : []),
+    ];
+
+    return (
+        <section className={`${T.card} overflow-hidden`}>
+            <div className="px-4 sm:px-5 pt-4 pb-4 border-b border-slate-200">
+                <div className="flex items-start gap-1">
+                    <Back onClick={onBack} />
+                    <div className="min-w-0">
+                        <h2 className="text-[19px] leading-tight font-bold text-slate-900 break-words">{person.name}</h2>
+                        <p className="mt-0.5 text-[13.5px] text-slate-600">{roleOf(person)}, {rangeText(from, to, today)}</p>
+                    </div>
+                </div>
+                <dl className="mt-3.5 flex flex-wrap gap-x-8 gap-y-3">
+                    {facts.map(([l, v]) => <div key={l}><dt className="text-[12.5px] text-slate-500">{l === 'Працює' ? "На об'єктах" : l}</dt><dd className="text-[15px] font-semibold text-slate-900 tabular-nums">{v}</dd></div>)}
+                </dl>
+            </div>
+            {view.items.length === 0 ? <EmptyState icon={FaHardHat} title="За цей період виїздів немає" /> : (
+                <ul className="divide-y divide-slate-200/70">
+                    {view.items.map(it => (it.visit
+                        ? <Visit key={`${it.visit.key}-${it.visit.from}`} visit={it.visit} today={today} reports={reports} crewOf={crewOf} nameOf={nameOf} me={person.custom_id} />
+                        : (
+                            <li key={`g-${it.gone.from}`} className="px-4 sm:px-5 py-3 flex flex-wrap items-baseline gap-x-3 text-[14px]">
+                                <span className="sm:w-[190px] font-semibold text-slate-900">{rangeText(it.gone.from, it.gone.to, today)}</span>
+                                <span className={it.gone.status === 'OFF' ? 'text-slate-600' : 'font-semibold text-rose-700'}>{ABSENCE[it.gone.status]}</span>
+                            </li>
+                        )))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+/* ------------------------------- Один виїзд ------------------------------ */
+
+function Visit({ visit: v, today, reports, crewOf, nameOf, me = null }) {
+    const [open, setOpen] = useState(false);
+    const r = v.rows[0];
+    const names = (dates) => [...new Set(dates.flatMap(d => [...(crewOf.get(`${v.key}|${d}`) || [])]))].filter(id => id !== me).map(id => nameOf.get(id) || `Працівник ${id}`).sort((a, b) => a.localeCompare(b, 'uk'));
+    const crew = names(v.days);
+    const done = v.days.filter(d => d <= today);
+    const noReport = r.id ? done.filter(d => d < today && !reports.has(`${v.key}|${d}`)) : [];
+    const oneDay = v.days.length === 1;
+    return (
+        <li>
+            <button type="button" onClick={() => setOpen(x => !x)} aria-expanded={open} className={`w-full text-left px-4 sm:px-5 py-3 flex items-start gap-3 transition-colors ${open ? 'bg-slate-50' : 'hover:bg-slate-50'}`}>
+                <span className="min-w-0 flex-1 sm:grid sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-x-4">
+                    <span className="block">
+                        <span className="text-[14px] font-semibold text-slate-900 tabular-nums">{rangeText(v.from, v.to, today)}</span>
+                        <span className="sm:block text-[13px] text-slate-600">{oneDay ? <><span className="sm:hidden">, </span>{parseDay(v.from).toLocaleDateString('uk-UA', { weekday: 'long' })}</> : <><span className="sm:hidden">, </span>{days(v.days.length)}</>}</span>
+                    </span>
+                    <span className="block mt-1 sm:mt-0 min-w-0">
+                        <span className="block text-[14.5px] font-semibold leading-snug text-slate-900 break-words">{r.title}</span>
+                        <span className="block text-[13px] text-slate-600 break-words"><Dots items={[r.id ? `СЕС-${r.id}` : 'завдання без об\'єкта', r.place]} /></span>
+                        {crew.length > 0 && <span className="block text-[13px] text-slate-700 break-words">{me ? 'разом: ' : ''}{crew.join(', ')}</span>}
+                        {(v.trips.length > 0 || v.from > today || noReport.length > 0) && (
+                            <span className="mt-1.5 flex flex-wrap gap-1.5">
+                                {v.trips.length > 0 && <Chip tone="warn" icon={FaSuitcase}>відрядження{v.trips.length < v.days.length ? `, ${days(v.trips.length)}` : ''}</Chip>}
+                                {v.from > today && <Chip tone="info">заплановано</Chip>}
+                                {noReport.length > 0 && <Chip tone="neutral">без звіту {days(noReport.length)}</Chip>}
+                            </span>
+                        )}
+                    </span>
+                </span>
+                <FaChevronDown size={11} className={`mt-1.5 text-slate-400 flex-shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="px-4 sm:px-5 pb-3 bg-slate-50 sm:pl-[calc(1.25rem+190px+1rem)]">
+                    <ul className="divide-y divide-slate-200/70 border-t border-slate-200/70">
+                        {v.days.map(d => {
+                            const notes = [...new Set(v.rows.filter(x => x.date === d && x.note).map(x => x.note))];
+                            const with_ = names([d]);
+                            return (
+                                <li key={d} className="py-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px]">
+                                    <span className="w-[86px] font-semibold text-slate-900 tabular-nums">{parseDay(d).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')}</span>
+                                    <span className="min-w-0 flex-1 basis-[160px] text-slate-700 break-words"><Dots items={[with_.join(', '), ...notes]} /></span>
+                                    {v.trips.includes(d) && v.trips.length < v.days.length && <span className="text-amber-800">відрядження</span>}
+                                    {r.id && d <= today && (reports.has(`${v.key}|${d}`) ? <span className="inline-flex items-center gap-1 text-emerald-700"><FaCheck size={9} /> звіт</span> : d < today && <span className="text-slate-500">без звіту</span>)}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    {r.id && <a href={`#/project/${r.id}`} className="mt-2 min-h-[36px] inline-flex items-center gap-1.5 text-[13px] font-semibold text-indigo-600 hover:underline">Відкрити об'єкт <FaArrowRight size={9} /></a>}
+                </div>
+            )}
         </li>
     );
 }

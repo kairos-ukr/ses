@@ -11,7 +11,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaBell, FaTimes } from 'react-icons/fa';
+import { FaBell, FaTimes } from './icons';
 
 import { useAuth } from '../AuthProvider';
 import { useToast, humanError } from './index';
@@ -78,12 +78,12 @@ export default function PushPrompt() {
 
     return (
         <div className={`fixed z-[150] inset-x-3 ${montazh ? 'bottom-[92px]' : 'bottom-3 lg:left-auto lg:right-4 lg:w-[400px]'}`}>
-            <div className={`${montazh ? 'rounded-2xl border-2 border-slate-900' : 'rounded-xl border border-slate-200'} bg-white shadow-2xl p-3.5 flex items-start gap-3`}>
-                <span className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${montazh ? 'bg-[#f2c200] text-[#1d1600]' : 'bg-indigo-50 text-indigo-600'}`}>
+            <div className={`rounded-xl border border-slate-200 bg-white shadow-2xl p-3.5 flex items-start gap-3`}>
+                <span className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-indigo-50 text-indigo-600`}>
                     <FaBell size={16} />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <div className="text-[15px] font-bold text-slate-900 leading-snug">
+                    <div className="text-[16px] font-bold tracking-[-0.015em] text-slate-900 leading-snug">
                         {iosHint ? 'Сповіщення на iPhone' : 'Отримувати сповіщення на цьому пристрої?'}
                     </div>
                     <div className="text-[13px] text-slate-600 leading-snug mt-0.5">
@@ -94,7 +94,7 @@ export default function PushPrompt() {
                     {!iosHint && (
                         <div className="mt-2.5 flex gap-2">
                             <button type="button" onClick={enable} disabled={busy}
-                                className={`h-10 px-4 rounded-xl text-[14px] font-bold ${montazh ? 'bg-slate-900 text-white' : 'bg-indigo-600 text-white hover:bg-indigo-700'} disabled:opacity-50`}>
+                                className="h-10 px-4 rounded-lg text-[14px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50">
                                 Увімкнути
                             </button>
                             <button type="button" onClick={close} className="h-10 px-3 rounded-xl text-[14px] font-semibold text-slate-600 hover:bg-slate-100">Пізніше</button>
@@ -117,7 +117,7 @@ export function PushDeviceRow() {
             : state === 'denied' ? 'Сповіщення заблоковані в налаштуваннях браузера'
                 : state === 'granted' && subscribed ? 'Сповіщення на цьому пристрої увімкнено' : 'Сповіщення на цьому пристрої вимкнено';
     return (
-        <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center gap-2">
+        <div className="px-4 py-2.5 border-t border-slate-200/80 bg-slate-50/70 flex flex-wrap items-center gap-2">
             <span className="text-[12.5px] text-slate-600 flex-1 min-w-[160px]">{text}</span>
             {(state === 'default' || (state === 'granted' && !subscribed)) && (
                 <button type="button" onClick={enable} disabled={busy} className="h-8 px-3 rounded-lg bg-indigo-600 text-white text-[12.5px] font-bold disabled:opacity-50">Увімкнути</button>
